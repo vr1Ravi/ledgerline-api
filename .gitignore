@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Secrets
+.env
+.env.example
+
+# Runtime data: uploaded client documents and the local database
+uploads/
+*.db
+
+# Real client documents used for evaluation: never commit
+eval/private/*
+!eval/private/.gitkeep
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
