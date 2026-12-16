@@ -2,14 +2,15 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-Name = Annotated[str, StringConstraints(strp_whitespace=True, min_length=1, max_length=200)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
 
 class ClientCreate(BaseModel):
     name: Name
     gstin: str | None = None
+
 
 class ClientOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -29,5 +30,5 @@ class DocumentOut(BaseModel):
     size_bytes: int
     sha256: str
     status: str
-    created_At: datetime
+    created_at: datetime
     duplicate: bool = False

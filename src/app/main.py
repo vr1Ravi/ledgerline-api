@@ -9,7 +9,6 @@ from app.config import Settings, get_settings
 from app.store.db import create_tables, make_engine, make_sessionmaker
 
 
-
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -25,7 +24,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
     app.state.settings = settings
 
-
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -36,7 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
-    
+
     app.include_router(clients.router)
     app.include_router(documents.router)
 

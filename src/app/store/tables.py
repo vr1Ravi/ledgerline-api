@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -12,6 +12,7 @@ def utcnow() -> datetime:
 class Base(DeclarativeBase):
     pass
 
+
 class ClientRow(Base):
     __tablename__ = "clients"
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -19,12 +20,11 @@ class ClientRow(Base):
     gstin: Mapped[str | None] = mapped_column(String(15))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
+
 class DocumentRow(Base):
     __tablename__ = "documents"
 
-    __table_args__ = (
-        UniqueConstraint("client_id", "sha26", name="uq_documents_client_sha256")
-    )
+    __table_args__ = (UniqueConstraint("client_id", "sha256", name="uq_documents_client_sha256"),)
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     client_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("clients.id", ondelete="CASCADE"), index=True

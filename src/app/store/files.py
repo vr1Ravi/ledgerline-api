@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import BinaryIO
 
 CHUNK_SIZE = 1024 * 1024
-PDF_MAGIC = b"PDF-"
+PDF_MAGIC = b"%PDF-"
+
 
 class UploadError(Exception):
     def __init__(self, status_code: int, detail: str) -> None:
@@ -20,6 +21,7 @@ class SavedFile:
     sha256: str
     size_bytes: int
     path: Path
+
 
 def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
     """Stream src to client_dir/{sha256}.pdf. Blocking: call it with asyncio.to_thread."""
@@ -36,16 +38,16 @@ def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
         with os.fdopen(fd, "wb") as out:
             while chunk := src.read(CHUNK_SIZE):
                 if size == 0 and not chunk.startswith(PDF_MAGIC):
-                    raise UploadError(455, "File is not a PDF")
+                    raise UploadError(415, "File is not a PDF")
                 size += len(chunk)
                 if size > max_bytes:
-                    raise UploadError(433, f"File is larger than {max_bytes} bytes")
+                    raise UploadError(413, f"File is larger than {max_bytes} bytes")
                 hasher.update(chunk)
                 out.write(chunk)
 
         if size == 0:
             raise UploadError(400, "File is empty")
-        
+
         digest = hasher.hexdigest()
         final_path = client_dir / f"{digest}.pdf"
         os.replace(tmp_path, final_path)
@@ -53,7 +55,3 @@ def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
-
-
-
-    
