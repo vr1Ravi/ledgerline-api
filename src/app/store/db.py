@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import (
 
 from app.store.tables import Base
 
+
 def make_engine(database_url: str) -> AsyncEngine:
     engine = create_async_engine(database_url)
 
@@ -18,12 +19,13 @@ def make_engine(database_url: str) -> AsyncEngine:
             cursor = dbapi_conn.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.close()
-    
+
     return engine
 
 
 def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False)
+
 
 async def create_tables(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
