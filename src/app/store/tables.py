@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC,  datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -32,5 +32,8 @@ class DocumentRow(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     original_filename: Mapped[str] = mapped_column(String(255))
     size_bytes: Mapped[int]
-    status: Mapped[str] = mapped_column(String(20), default="uploaded")
+
+    status: Mapped[str] = mapped_column(String(20))  # ready | needs_password
+    page_count: Mapped[int | None]  # None until the PDF is unlocked
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    doc_type: Mapped[str] = mapped_column(String(20))  # bank_statement | gst_invoice | unknown
