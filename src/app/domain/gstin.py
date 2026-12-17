@@ -48,8 +48,10 @@ STATES = {
     "99": "Centre Jurisdiction",
 }
 
+
 def normalize_gstin(text: str) -> str:
     return "".join(text.split()).upper()
+
 
 def gstin_check_char(first14: str) -> str:
     if len(first14) != 14 or any(ch not in _CHARSET for ch in first14):
@@ -63,6 +65,7 @@ def gstin_check_char(first14: str) -> str:
 
     return _CHARSET[(36 - total % 36) % 36]
 
+
 def is_valid_gstin(text: str) -> bool:
     if not isinstance(text, str):
         return False
@@ -72,16 +75,19 @@ def is_valid_gstin(text: str) -> bool:
         return False
     return gstin_check_char(g[:14]) == g[14]
 
+
 def gstin_state_code(text: str) -> str:
     if not is_valid_gstin(text):
         raise ValueError(f"invalid GSTIN: {text!r}")
     return normalize_gstin(text)[:2]
+
 
 def state_name(code: str) -> str:
     try:
         return STATES[code]
     except KeyError:
         raise ValueError(f"unknown state code: {code!r}") from None
+
 
 def same_state(a: str, b: str) -> bool:
     """True -> CGST + SGST. False -> IGST."""

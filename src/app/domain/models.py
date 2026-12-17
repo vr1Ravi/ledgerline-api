@@ -25,16 +25,20 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Last4 = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}$")]
 Hsn = Annotated[str, StringConstraints(pattern=r"^(?:[0-9]{4}|[0-9]{6}|[0-9]{8})$")]
 
+
 def _check_gstin(value: str) -> str:
     gstin = normalize_gstin(value)
     if not is_valid_gstin(gstin):
         raise ValueError("invalid GSTIN")
     return gstin
 
+
 Gstin = Annotated[str, AfterValidator(_check_gstin)]
+
 
 class DomainModel(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+
 
 # --- bank statement
 class Transaction(DomainModel):
@@ -51,11 +55,13 @@ class Transaction(DomainModel):
             raise ValueError("exactly one of debit or credit must be set")
         return self
 
+
 class StatementPage(DomainModel):
     page_number: Annotated[StrictInt, Field(ge=1)]
     opening_balance: Paise
     closing_balance: Paise
     transactions: list[Transaction]
+
 
 class Statement(DomainModel):
     bank: Text
@@ -90,6 +96,7 @@ class LineItem(DomainModel):
     rate: PositivePaise
     gst_rate: Annotated[Decimal, Field(ge=0)]
     taxable_value: NonNegativePaise
+
 
 class Invoice(DomainModel):
     invoice_number: Text

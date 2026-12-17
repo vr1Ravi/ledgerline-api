@@ -36,12 +36,14 @@ _KEYWORDS = {
 
 MIN_HITS = 2
 
+
 def keyword_hits(text: str) -> dict[DocType, int]:
     lowered = " ".join(text.lower().split())  # collapse newlines and double spaces
     return {
         doc_type: sum(1 for word in words if word in lowered)
         for doc_type, words in _KEYWORDS.items()
     }
+
 
 def detect_doc_type(text: str) -> DocType:
     hits = keyword_hits(text)

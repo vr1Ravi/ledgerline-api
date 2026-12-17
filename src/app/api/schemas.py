@@ -35,6 +35,7 @@ class DocumentOut(BaseModel):
     page_count: int | None
     doc_type: str
 
+
 class UnlockRequest(BaseModel):
     # SecretStr: shows as '**********' if the model is ever printed or logged.
     password: SecretStr = Field(min_length=1, max_length=128)

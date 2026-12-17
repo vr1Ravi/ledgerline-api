@@ -22,11 +22,11 @@ class PdfUnreadable(Exception):
     """Starts with %PDF- but pypdf can't parse it (corrupt or truncated)."""
 
 
-
 @dataclass(frozen=True)
 class PdfInfo:
     page_count: int
     sample_text: str
+
 
 def _open(path: Path, password: str | None) -> PdfReader:
     reader = PdfReader(path)
@@ -55,6 +55,7 @@ def read_pdf_info(path: Path, password: str | None = None) -> PdfInfo:
     if page_count == 0:
         raise PdfUnreadable("PDF has no pages")
     return PdfInfo(page_count=page_count, sample_text="\n".join(sample))
+
 
 def save_decrypted(src: Path, password: str, dest: Path) -> PdfInfo:
     """Check the password, then write an unencrypted copy to dest."""

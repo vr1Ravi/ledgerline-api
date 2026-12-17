@@ -69,7 +69,6 @@ def test_empty_file(api, client_id):
     assert upload(api, client_id, b"").status_code == 400
 
 
-
 def test_one_byte_over_limit(api, client_id, settings):
     content = PDF + b"0" * (ONE_MB - len(PDF) + 1)
     r = upload(api, client_id, content)
@@ -99,6 +98,7 @@ def test_path_traversal_filename(api, client_id, settings, tmp_path):
     # Every file written lives inside this client's folder.
     for f in tmp_path.rglob("*.pdf"):
         assert f.parent == settings.upload_dir / client_id
+
 
 # --- PDF layer (step 4)
 

@@ -30,7 +30,6 @@ def stored_path(upload_dir: Path, client_id: UUID, sha256: str, *, decrypted: bo
     return upload_dir / str(client_id) / f"{sha256}{suffix}"
 
 
-
 def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
     """Stream src to client_dir/{sha256}.pdf. Blocking: call it with asyncio.to_thread."""
 
@@ -63,5 +62,3 @@ def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
-
-

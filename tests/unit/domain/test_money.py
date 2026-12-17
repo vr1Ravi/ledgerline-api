@@ -35,7 +35,6 @@ from app.domain.money import format_inr, parse_inr, parse_inr_optional
         ("1,000", 100000),
     ],
 )
-
 def test_parse_plain_amounts(text, expected):
     assert parse_inr(text) == expected
 

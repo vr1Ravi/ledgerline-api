@@ -16,9 +16,11 @@ _NUMERIC = re.compile(r"(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})", re.ASCII)
 _NAMED = re.compile(r"(\d{1,2})[ /\-]([A-Za-z]{3}),?[ /\-](\d{4}|\d{2})", re.ASCII)
 _ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})", re.ASCII)
 
+
 def _year(text: str) -> int:
     year = int(text)
     return 2000 + year if len(text) == 2 else year
+
 
 def parse_statement_date(text: str) -> dt.date:
     if not isinstance(text, str):

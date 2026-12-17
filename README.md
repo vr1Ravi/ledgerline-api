@@ -35,3 +35,10 @@ src/app/
 tests/       unit/ (domain), api/ (HTTP)
 eval/        accuracy test set; real documents go in eval/private/ (gitignored)
 ```
+
+## Limits
+
+Starlette receives the whole upload before the size check runs, so production needs a proxy size limit.
+There's no rate limit on unlock attempts.
+An unencrypted copy of each unlocked PDF stays on disk.
+A crafted PDF can make parsing very slow.
