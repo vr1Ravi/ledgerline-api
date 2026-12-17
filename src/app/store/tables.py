@@ -1,12 +1,12 @@
 import uuid
-from datetime import datetime
+from datetime import UTC,  datetime
 
 from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 def utcnow() -> datetime:
-    return datetime.now()
+    return datetime.now(UTC)
 
 
 class Base(DeclarativeBase):
