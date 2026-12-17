@@ -11,6 +11,7 @@ dependencies = [
     "aiosqlite>=0.22.1",
     "fastapi[standard]>=0.168.1",
     "pydantic-settings>=2.16.4",
+    "pypdf[crypto]>=7.4.1",
     "sqlalchemy[asyncio]>=2.1.10",
 ]
 
@@ -22,11 +23,12 @@ build-backend = "uv_build"
 dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "reportlab>=5.1.3",
     "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 asyncio_mode = "auto"

@@ -4,6 +4,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
+from uuid import UUID
 
 CHUNK_SIZE = 1024 * 1024
 PDF_MAGIC = b"%PDF-"
@@ -21,6 +22,13 @@ class SavedFile:
     sha256: str
     size_bytes: int
     path: Path
+
+
+def stored_path(upload_dir: Path, client_id: UUID, sha256: str, *, decrypted: bool = False) -> Path:
+    """The only place a stored file's path is built: from a UUID and a hash, never user input."""
+    suffix = ".decrypted.pdf" if decrypted else ".pdf"
+    return upload_dir / str(client_id) / f"{sha256}{suffix}"
+
 
 
 def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
@@ -55,3 +63,5 @@ def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+
+

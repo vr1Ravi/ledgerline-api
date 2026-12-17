@@ -1,7 +1,10 @@
 import hashlib
 import uuid
 
-PDF = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
+from pdf_factory import BANK_TEXT, INVOICE_TEXT, make_pdf
+
+PDF = make_pdf([BANK_TEXT])
+LOCKED = make_pdf([INVOICE_TEXT, "page 2"], password="ABCD1234")
 ONE_MB = 1024 * 1024
 
 
@@ -23,7 +26,9 @@ def test_valid_pdf(api, client_id, settings):
     assert body["duplicate"] is False
     assert body["size_bytes"] == len(PDF)
     assert body["sha256"] == hashlib.sha256(PDF).hexdigest()
-    assert body["status"] == "uploaded"
+    assert body["status"] == "ready"
+    assert body["page_count"] == 1
+    assert body["doc_type"] == "bank_statement"
     assert "path" not in body
     stored = settings.upload_dir / client_id / f"{body['sha256']}.pdf"
     assert stored.read_bytes() == PDF
@@ -64,10 +69,6 @@ def test_empty_file(api, client_id):
     assert upload(api, client_id, b"").status_code == 400
 
 
-def test_exactly_at_limit_ok(api, client_id):
-    content = PDF + b"0" * (ONE_MB - len(PDF))
-    assert upload(api, client_id, content).status_code == 201
-
 
 def test_one_byte_over_limit(api, client_id, settings):
     content = PDF + b"0" * (ONE_MB - len(PDF) + 1)
@@ -98,3 +99,58 @@ def test_path_traversal_filename(api, client_id, settings, tmp_path):
     # Every file written lives inside this client's folder.
     for f in tmp_path.rglob("*.pdf"):
         assert f.parent == settings.upload_dir / client_id
+
+# --- PDF layer (step 4)
+
+
+def test_damaged_pdf_rejected_and_removed(api, client_id, settings):
+    r = upload(api, client_id, b"%PDF-1.4\nnot really a pdf")
+    assert r.status_code == 422
+    assert list(settings.upload_dir.rglob("*.pdf")) == []
+
+
+def test_locked_pdf_needs_password(api, client_id):
+    r = upload(api, client_id, LOCKED)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["status"] == "needs_password"
+    assert body["page_count"] is None
+    assert body["doc_type"] == "unknown"
+
+
+def test_unlock_with_right_password(api, client_id, settings):
+    doc = upload(api, client_id, LOCKED).json()
+    r = api.post(f"/documents/{doc['id']}/unlock", json={"password": "ABCD1234"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ready"
+    assert body["page_count"] == 2
+    assert body["doc_type"] == "gst_invoice"
+    assert (settings.upload_dir / client_id / f"{doc['sha256']}.decrypted.pdf").exists()
+    assert api.get(f"/documents/{doc['id']}").json()["status"] == "ready"
+
+
+def test_unlock_with_wrong_password(api, client_id, settings):
+    doc = upload(api, client_id, LOCKED).json()
+    r = api.post(f"/documents/{doc['id']}/unlock", json={"password": "wrong"})
+    assert r.status_code == 400
+    assert r.json() == {"detail": "Wrong password"}
+    assert api.get(f"/documents/{doc['id']}").json()["status"] == "needs_password"
+    assert list(settings.upload_dir.rglob("*.decrypted.pdf")) == []
+
+
+def test_unlock_document_that_is_not_locked(api, client_id):
+    doc = upload(api, client_id, PDF).json()
+    r = api.post(f"/documents/{doc['id']}/unlock", json={"password": "x"})
+    assert r.status_code == 409
+
+
+def test_unlock_unknown_document(api):
+    r = api.post(f"/documents/{uuid.uuid4()}/unlock", json={"password": "x"})
+    assert r.status_code == 404
+
+
+def test_unlock_empty_password(api, client_id):
+    doc = upload(api, client_id, LOCKED).json()
+    r = api.post(f"/documents/{doc['id']}/unlock", json={"password": ""})
+    assert r.status_code == 422

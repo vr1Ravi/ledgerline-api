@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -32,3 +32,9 @@ class DocumentOut(BaseModel):
     status: str
     created_at: datetime
     duplicate: bool = False
+    page_count: int | None
+    doc_type: str
+
+class UnlockRequest(BaseModel):
+    # SecretStr: shows as '**********' if the model is ever printed or logged.
+    password: SecretStr = Field(min_length=1, max_length=128)
