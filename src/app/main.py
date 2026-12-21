@@ -9,6 +9,7 @@ from app.config import Settings, get_settings
 from app.llm.base import LLMClient
 from app.llm.factory import make_llm
 from app.pipeline.jobs import JobRunner
+from app.store import repo
 from app.store.db import create_tables, make_engine, make_sessionmaker
 
 
@@ -21,6 +22,8 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         engine = make_engine(settings.database_url)
         await create_tables(engine)
         sessionmaker = make_sessionmaker(engine)
+        async with sessionmaker() as session:
+            await repo.fail_interrupted_jobs(session)
         app.state.sessionmaker = sessionmaker
         app.state.runner = JobRunner(
             sessionmaker=sessionmaker,

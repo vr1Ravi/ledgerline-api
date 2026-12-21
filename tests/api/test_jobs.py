@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import time
@@ -6,9 +7,10 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app.llm.base import LLMError
 from app.main import create_app
-from fake_llm import FakeLLM
+from app.store.db import make_engine, make_sessionmaker
+from app.store.tables import JobRow
+from fake_llm import FakeLLM, overloaded
 from pdf_factory import INVOICE_TEXT, make_pdf
 from statement_factory import make_statement
 
@@ -121,7 +123,7 @@ def test_second_job_while_running_is_409(slow_api):
 
 def test_one_page_failing_does_not_fail_the_job(api, client_id, fake_llm):
     def flaky(prompt):
-        return LLMError("gemini API error 503") if "Page 2 of" in prompt else answer_for(prompt)
+        return overloaded() if "Page 2 of" in prompt else answer_for(prompt)
 
     fake_llm.respond = flaky
     doc = upload(api, client_id)
@@ -131,7 +133,7 @@ def test_one_page_failing_does_not_fail_the_job(api, client_id, fake_llm):
     assert (job["pages_done"], job["pages_failed"]) == (2, 1)
     page2 = job["pages"][1]
     assert page2["status"] == "failed"
-    assert page2["error"] == "gemini API error 503"
+    assert page2["error"] == "gemini unavailable (503)"
     assert page2["extraction"] is None
 
 
@@ -197,3 +199,31 @@ def test_shutdown_cancels_running_jobs(settings):
         job = api.get(f"/jobs/{job_id}").json()
     assert job["status"] == "failed"
     assert job["error"] == "cancelled"
+
+
+# --- restart
+
+
+def test_jobs_left_running_by_a_crash_are_closed_at_startup(settings):
+    with TestClient(create_app(settings, llm=FakeLLM())) as api:
+        client_id = api.post("/clients", json={"name": "X"}).json()["id"]
+        doc = upload(api, client_id)
+
+    # Simulate a crash: a job row stuck in "running" with no task behind it.
+    async def plant() -> str:
+        engine = make_engine(settings.database_url)
+        async with make_sessionmaker(engine)() as session:
+            job = JobRow(document_id=uuid.UUID(doc["id"]), status="running")
+            session.add(job)
+            await session.commit()
+            job_id = str(job.id)
+        await engine.dispose()
+        return job_id
+
+    job_id = asyncio.run(plant())
+
+    with TestClient(create_app(settings, llm=FakeLLM())) as api:
+        job = api.get(f"/jobs/{job_id}").json()
+        assert job["status"] == "failed"
+        assert job["error"] == "interrupted by server restart"
+        assert start(api, doc["id"]).status_code == 202  # the document is usable again
