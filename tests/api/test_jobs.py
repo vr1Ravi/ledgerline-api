@@ -3,10 +3,12 @@ import json
 import re
 import time
 import uuid
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.domain.money import format_inr
 from app.main import create_app
 from app.store.db import make_engine, make_sessionmaker
 from app.store.tables import JobRow
@@ -17,22 +19,36 @@ from statement_factory import make_statement
 STATEMENT_PDF, ANSWER = make_statement(seed=7, n_txns=60)  # 3 pages
 
 
-def answer_for(prompt: str) -> str:
-    """A fake that 'reads' perfectly: return the answer key for the page in the prompt."""
-    number = int(re.search(r"Page (\d+) of", prompt).group(1))
-    page = ANSWER["pages"][number - 1]
-    rows = [
+def page_number(prompt: str) -> int:
+    return int(re.search(r"Page (\d+) of", prompt).group(1))
+
+
+def printed_rows(number: int) -> list[dict]:
+    """The answer key for one page, written the way the PDF prints it."""
+    return [
         {
-            "date": t["date"],
+            "date": date.fromisoformat(t["date"]).strftime("%d/%m/%y"),
             "narration": t["narration"],
             "reference": t["reference"],
-            "debit": str(t["debit"]) if t["debit"] else None,
-            "credit": str(t["credit"]) if t["credit"] else None,
-            "balance": str(t["balance"]),
+            "debit": format_inr(t["debit"]) if t["debit"] else None,
+            "credit": format_inr(t["credit"]) if t["credit"] else None,
+            "balance": format_inr(t["balance"]),
         }
-        for t in page["transactions"]
+        for t in ANSWER["pages"][number - 1]["transactions"]
     ]
-    return json.dumps({"opening_balance": None, "closing_balance": None, "rows": rows})
+
+
+def reply(rows: list[dict], opening: str | None = None) -> str:
+    return json.dumps({"opening_balance": opening, "closing_balance": None, "rows": rows})
+
+
+def answer_for(prompt: str) -> str:
+    """A fake that reads perfectly: the answer key for the page named in the prompt."""
+    return reply(printed_rows(page_number(prompt)))
+
+
+def is_repair(prompt: str) -> bool:
+    return "failed these checks" in prompt
 
 
 def upload(api, client_id, content=STATEMENT_PDF):
@@ -71,9 +87,16 @@ def test_job_extracts_every_page(api, client_id, fake_llm):
     assert job["status"] == "done"
     assert job["error"] is None
     assert (job["pages_total"], job["pages_done"], job["pages_failed"]) == (3, 3, 0)
+    assert job["pages_needing_review"] == 0
     assert [p["page_number"] for p in job["pages"]] == [1, 2, 3]
-    rows = sum(len(p["extraction"]["rows"]) for p in job["pages"])
-    assert rows == 60
+    assert all(p["status"] == "done" and p["attempts"] == 1 for p in job["pages"])
+    # Strings like "4,56,884.61" became exact paise, matching the answer key.
+    for page, expected in zip(job["pages"], ANSWER["pages"], strict=True):
+        got = [(t["date"], t["debit"], t["credit"], t["balance"]) for t in page["transactions"]]
+        want = [
+            (t["date"], t["debit"], t["credit"], t["balance"]) for t in expected["transactions"]
+        ]
+        assert got == want
     assert job["started_at"] is not None and job["finished_at"] is not None
 
 
@@ -134,7 +157,7 @@ def test_one_page_failing_does_not_fail_the_job(api, client_id, fake_llm):
     page2 = job["pages"][1]
     assert page2["status"] == "failed"
     assert page2["error"] == "gemini unavailable (503)"
-    assert page2["extraction"] is None
+    assert page2["transactions"] == []
 
 
 def test_invalid_json_is_a_page_failure_without_leaking_text(api, client_id, fake_llm):
@@ -227,3 +250,115 @@ def test_jobs_left_running_by_a_crash_are_closed_at_startup(settings):
         assert job["status"] == "failed"
         assert job["error"] == "interrupted by server restart"
         assert start(api, doc["id"]).status_code == 202  # the document is usable again
+
+
+# --- validate and repair (week 2, step 4)
+
+
+def test_wrong_balance_is_repaired_on_the_second_read(api, client_id, fake_llm):
+    def misread_once(prompt):
+        rows = printed_rows(page_number(prompt))
+        if page_number(prompt) == 2 and not is_repair(prompt):
+            rows[4]["balance"] = "1,00,000.00"  # misread row 5
+        return reply(rows)
+
+    fake_llm.respond = misread_once
+    doc = upload(api, client_id)
+    job = wait_for_job(api, start(api, doc["id"]).json()["id"])
+
+    page2 = job["pages"][1]
+    assert page2["status"] == "done"
+    assert page2["attempts"] == 2
+    assert page2["issues"] == []
+    repair = next(p for p in fake_llm.calls if is_repair(p))
+    assert repair.startswith("Page 2 of 3.")
+    assert "row 5:" in repair  # the model is told exactly where to look
+    assert len(fake_llm.calls) == 4  # 3 pages + 1 repair
+
+
+def test_still_wrong_after_repair_flags_the_row(api, client_id, fake_llm):
+    def always_misread(prompt):
+        rows = printed_rows(page_number(prompt))
+        if page_number(prompt) == 2:
+            rows[4]["balance"] = "1,00,000.00"
+        return reply(rows)
+
+    fake_llm.respond = always_misread
+    doc = upload(api, client_id)
+    job = wait_for_job(api, start(api, doc["id"]).json()["id"])
+
+    assert job["status"] == "done"  # the job doesn't fail: the user fixes the row
+    assert job["error"] is None
+    assert job["pages_needing_review"] == 1
+    page2 = job["pages"][1]
+    assert page2["status"] == "needs_review"
+    assert page2["attempts"] == 2
+    flagged = [n for n, t in enumerate(page2["transactions"], start=1) if t["needs_review"]]
+    # Row 5's balance is wrong, so row 5 fails; row 6 then starts from a wrong balance.
+    assert flagged == [5, 6]
+    assert page2["transactions"][4]["review_reason"].startswith("row 5:")
+    assert {i["kind"] for i in page2["issues"]} == {"balance_mismatch"}
+
+
+def test_swapped_debit_and_credit_gets_a_hint(api, client_id, fake_llm):
+    def swapped(prompt):
+        rows = printed_rows(page_number(prompt))
+        if page_number(prompt) == 1:
+            rows[0]["debit"], rows[0]["credit"] = rows[0]["credit"], rows[0]["debit"]
+            rows[1]["debit"], rows[1]["credit"] = rows[1]["credit"], rows[1]["debit"]
+        return reply(rows, opening=format_inr(ANSWER["pages"][0]["opening_balance"]))
+
+    fake_llm.respond = swapped
+    doc = upload(api, client_id)
+    job = wait_for_job(api, start(api, doc["id"]).json()["id"])
+    reasons = [t["review_reason"] for t in job["pages"][0]["transactions"][:2]]
+    assert all("look swapped" in r for r in reasons)
+
+
+def test_unreadable_values_are_sent_back_then_fixed(api, client_id, fake_llm):
+    def bad_date_once(prompt):
+        rows = printed_rows(page_number(prompt))
+        if page_number(prompt) == 3 and not is_repair(prompt):
+            rows[0]["date"] = "31/02/26"
+        return reply(rows)
+
+    fake_llm.respond = bad_date_once
+    doc = upload(api, client_id)
+    job = wait_for_job(api, start(api, doc["id"]).json()["id"])
+    assert job["pages"][2]["status"] == "done"
+    assert job["pages"][2]["attempts"] == 2
+    repair = next(p for p in fake_llm.calls if is_repair(p))
+    assert "row 1: date '31/02/26' is not a valid" in repair
+
+
+def test_unreadable_twice_fails_the_page(api, client_id, fake_llm):
+    def always_bad(prompt):
+        rows = printed_rows(page_number(prompt))
+        if page_number(prompt) == 3:
+            rows[0]["debit"] = "12.345"
+        return reply(rows)
+
+    fake_llm.respond = always_bad
+    doc = upload(api, client_id)
+    job = wait_for_job(api, start(api, doc["id"]).json()["id"])
+    page3 = job["pages"][2]
+    assert page3["status"] == "failed"
+    assert page3["error"] == "could not read 1 values after 2 tries"
+    assert job["error"] == "1 of 3 pages failed"
+
+
+def test_row_missed_at_top_of_page_is_caught_across_pages(api, client_id, fake_llm):
+    def drop_first_row_of_page_2(prompt):
+        rows = printed_rows(page_number(prompt))
+        if page_number(prompt) == 2:
+            rows = rows[1:]  # the page still adds up on its own...
+        return reply(rows)
+
+    fake_llm.respond = drop_first_row_of_page_2
+    doc = upload(api, client_id)
+    job = wait_for_job(api, start(api, doc["id"]).json()["id"])
+    page2 = job["pages"][1]
+    assert page2["attempts"] == 1  # ...so no repair round was triggered
+    assert page2["status"] == "needs_review"  # but page 1 -> page 2 doesn't join up
+    assert page2["issues"][0]["kind"] == "page_break"
+    assert page2["transactions"][0]["needs_review"] is True
