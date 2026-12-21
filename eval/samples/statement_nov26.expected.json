@@ -1,0 +1,509 @@
+{
+  "bank": "DECCAN COMMERCIAL BANK LTD",
+  "account_last4": "4417",
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30",
+  "pages": [
+    {
+      "page_number": 1,
+      "opening_balance": 53717500,
+      "closing_balance": 57885899,
+      "transactions": [
+        {
+          "date": "2026-11-02",
+          "narration": "NEFT DR-SBIN0003231-SHREE BALAJI TRADERS-N786579754",
+          "reference": "N786579754",
+          "debit": 8029039,
+          "credit": null,
+          "balance": 45688461
+        },
+        {
+          "date": "2026-11-02",
+          "narration": "CHQ DEP-749118-TAJ CATERERS-CLG",
+          "reference": "749118",
+          "debit": null,
+          "credit": 3162100,
+          "balance": 48850561
+        },
+        {
+          "date": "2026-11-02",
+          "narration": "UPI/601895559797/RELIANCE FRESH/reliancefresh@okaxis",
+          "reference": null,
+          "debit": 84635,
+          "credit": null,
+          "balance": 48765926
+        },
+        {
+          "date": "2026-11-02",
+          "narration": "ATM WDL-DCBK ATM INDIRANAGAR",
+          "reference": null,
+          "debit": 200000,
+          "credit": null,
+          "balance": 48565926
+        },
+        {
+          "date": "2026-11-02",
+          "narration": "ATM WDL-DCBK ATM KORAMANGALA",
+          "reference": null,
+          "debit": 700000,
+          "credit": null,
+          "balance": 47865926
+        },
+        {
+          "date": "2026-11-02",
+          "narration": "NEFT DR-SBIN0007034-KAVERI PACKAGING-N465075291",
+          "reference": "N465075291",
+          "debit": 2195200,
+          "credit": null,
+          "balance": 45670726
+        },
+        {
+          "date": "2026-11-02",
+          "narration": "NEFT CR-ICIC0000465-TAJ CATERERS-N127684268",
+          "reference": "N127684268",
+          "debit": null,
+          "credit": 10773000,
+          "balance": 56443726
+        },
+        {
+          "date": "2026-11-03",
+          "narration": "UPI/330792440268/ZOMATO/zomato@oksbi",
+          "reference": null,
+          "debit": 269000,
+          "credit": null,
+          "balance": 56174726
+        },
+        {
+          "date": "2026-11-03",
+          "narration": "NEFT CR-ICIC0000372-TAJ CATERERS-N666176031",
+          "reference": "N666176031",
+          "debit": null,
+          "credit": 3681700,
+          "balance": 59856426
+        },
+        {
+          "date": "2026-11-03",
+          "narration": "UPI/281590139624/DMART/dmart@oksbi",
+          "reference": null,
+          "debit": 306300,
+          "credit": null,
+          "balance": 59550126
+        },
+        {
+          "date": "2026-11-03",
+          "narration": "UPI/777412154728/RELIANCE FRESH/reliancefresh@okaxis",
+          "reference": null,
+          "debit": 176100,
+          "credit": null,
+          "balance": 59374026
+        },
+        {
+          "date": "2026-11-04",
+          "narration": "UPI/084148525388/DMART/dmart@paytm",
+          "reference": null,
+          "debit": 278000,
+          "credit": null,
+          "balance": 59096026
+        },
+        {
+          "date": "2026-11-04",
+          "narration": "IMPS-363387500474-TAJ CATERERS-RECEIVED",
+          "reference": "363387500474",
+          "debit": null,
+          "credit": 2356200,
+          "balance": 61452226
+        },
+        {
+          "date": "2026-11-04",
+          "narration": "CHQ PAID-513137-SHREE BALAJI TRADERS",
+          "reference": "513137",
+          "debit": 2513327,
+          "credit": null,
+          "balance": 58938899
+        },
+        {
+          "date": "2026-11-04",
+          "narration": "IMPS-751163726516-HOTEL ANNAPURNA-RECEIVED",
+          "reference": "751163726516",
+          "debit": null,
+          "credit": 656500,
+          "balance": 59595399
+        },
+        {
+          "date": "2026-11-04",
+          "narration": "UPI/029729975288/ZOMATO/zomato@okhdfcbank",
+          "reference": null,
+          "debit": 25500,
+          "credit": null,
+          "balance": 59569899
+        },
+        {
+          "date": "2026-11-05",
+          "narration": "NEFT DR-SBIN0009548-SHREE BALAJI TRADERS-N633043483",
+          "reference": "N633043483",
+          "debit": 5992000,
+          "credit": null,
+          "balance": 53577899
+        },
+        {
+          "date": "2026-11-05",
+          "narration": "CHQ PAID-579868-SHREE BALAJI TRADERS",
+          "reference": "579868",
+          "debit": 3785300,
+          "credit": null,
+          "balance": 49792599
+        },
+        {
+          "date": "2026-11-05",
+          "narration": "CHQ DEP-290222-TAJ CATERERS-CLG",
+          "reference": "290222",
+          "debit": null,
+          "credit": 9114600,
+          "balance": 58907199
+        },
+        {
+          "date": "2026-11-06",
+          "narration": "NEFT DR-SBIN0004018-NANDI DAIRY-N888718033",
+          "reference": "N888718033",
+          "debit": 6426700,
+          "credit": null,
+          "balance": 52480499
+        },
+        {
+          "date": "2026-11-07",
+          "narration": "POS 4591XXXXXX7598 SWIGGY",
+          "reference": null,
+          "debit": 516500,
+          "credit": null,
+          "balance": 51963999
+        },
+        {
+          "date": "2026-11-07",
+          "narration": "IMPS-887838483726-KAVERI PACKAGING-RECEIVED",
+          "reference": "887838483726",
+          "debit": null,
+          "credit": 2997400,
+          "balance": 54961399
+        },
+        {
+          "date": "2026-11-08",
+          "narration": "IMPS-134125242731-NANDI DAIRY-RECEIVED",
+          "reference": "134125242731",
+          "debit": null,
+          "credit": 3293300,
+          "balance": 58254699
+        },
+        {
+          "date": "2026-11-08",
+          "narration": "UPI/865635515058/RELIANCE FRESH/reliancefresh@ybl",
+          "reference": null,
+          "debit": 368800,
+          "credit": null,
+          "balance": 57885899
+        }
+      ]
+    },
+    {
+      "page_number": 2,
+      "opening_balance": 57885899,
+      "closing_balance": 97478850,
+      "transactions": [
+        {
+          "date": "2026-11-08",
+          "narration": "NEFT CR-ICIC0000242-GREEN LEAF RESTAURANT-N811311440",
+          "reference": "N811311440",
+          "debit": null,
+          "credit": 11869100,
+          "balance": 69754999
+        },
+        {
+          "date": "2026-11-10",
+          "narration": "NEFT CR-ICIC0000141-TAJ CATERERS-N514026140",
+          "reference": "N514026140",
+          "debit": null,
+          "credit": 16743000,
+          "balance": 86497999
+        },
+        {
+          "date": "2026-11-10",
+          "narration": "UPI/705864920831/SWIGGY/swiggy@okhdfcbank",
+          "reference": null,
+          "debit": 222500,
+          "credit": null,
+          "balance": 86275499
+        },
+        {
+          "date": "2026-11-11",
+          "narration": "UPI/483478245040/BIGBASKET/bigbasket@okaxis",
+          "reference": null,
+          "debit": 23100,
+          "credit": null,
+          "balance": 86252399
+        },
+        {
+          "date": "2026-11-12",
+          "narration": "NEFT DR-SBIN0003532-SHREE BALAJI TRADERS-N716786843",
+          "reference": "N716786843",
+          "debit": 5804400,
+          "credit": null,
+          "balance": 80447999
+        },
+        {
+          "date": "2026-11-12",
+          "narration": "CHQ DEP-014620-HOTEL ANNAPURNA-CLG",
+          "reference": "014620",
+          "debit": null,
+          "credit": 9719200,
+          "balance": 90167199
+        },
+        {
+          "date": "2026-11-13",
+          "narration": "NEFT DR-SBIN0005853-NANDI DAIRY-N072247045",
+          "reference": "N072247045",
+          "debit": 951500,
+          "credit": null,
+          "balance": 89215699
+        },
+        {
+          "date": "2026-11-13",
+          "narration": "NEFT CR-ICIC0000014-HOTEL ANNAPURNA-N561748338",
+          "reference": "N561748338",
+          "debit": null,
+          "credit": 3152819,
+          "balance": 92368518
+        },
+        {
+          "date": "2026-11-14",
+          "narration": "NEFT DR-SBIN0006572-KAVERI PACKAGING-N044319829",
+          "reference": "N044319829",
+          "debit": 4224700,
+          "credit": null,
+          "balance": 88143818
+        },
+        {
+          "date": "2026-11-14",
+          "narration": "UPI/868288909310/AMAZON/amazon@okaxis",
+          "reference": null,
+          "debit": 117000,
+          "credit": null,
+          "balance": 88026818
+        },
+        {
+          "date": "2026-11-14",
+          "narration": "ACH D-BAJAJ FINANCE LTD-EMI 11/36",
+          "reference": null,
+          "debit": 2865000,
+          "credit": null,
+          "balance": 85161818
+        },
+        {
+          "date": "2026-11-14",
+          "narration": "NEFT CR-ICIC0000188-TAJ CATERERS-N800837407",
+          "reference": "N800837407",
+          "debit": null,
+          "credit": 3210200,
+          "balance": 88372018
+        },
+        {
+          "date": "2026-11-17",
+          "narration": "ATM WDL-DCBK ATM KORAMANGALA",
+          "reference": null,
+          "debit": 400000,
+          "credit": null,
+          "balance": 87972018
+        },
+        {
+          "date": "2026-11-18",
+          "narration": "POS 4591XXXXXX4333 AMAZON",
+          "reference": null,
+          "debit": 552459,
+          "credit": null,
+          "balance": 87419559
+        },
+        {
+          "date": "2026-11-18",
+          "narration": "CHQ DEP-174093-HOTEL ANNAPURNA-CLG",
+          "reference": "174093",
+          "debit": null,
+          "credit": 8860400,
+          "balance": 96279959
+        },
+        {
+          "date": "2026-11-18",
+          "narration": "UPI/499207074137/BLINKIT/blinkit@oksbi",
+          "reference": null,
+          "debit": 431137,
+          "credit": null,
+          "balance": 95848822
+        },
+        {
+          "date": "2026-11-18",
+          "narration": "NEFT CR-ICIC0000874-HOTEL ANNAPURNA-N834170471",
+          "reference": "N834170471",
+          "debit": null,
+          "credit": 10940900,
+          "balance": 106789722
+        },
+        {
+          "date": "2026-11-18",
+          "narration": "UPI/284529841537/SWIGGY/swiggy@ybl",
+          "reference": null,
+          "debit": 330800,
+          "credit": null,
+          "balance": 106458922
+        },
+        {
+          "date": "2026-11-19",
+          "narration": "UPI/764265651505/RELIANCE FRESH/reliancefresh@oksbi",
+          "reference": null,
+          "debit": 334200,
+          "credit": null,
+          "balance": 106124722
+        },
+        {
+          "date": "2026-11-19",
+          "narration": "ATM WDL-DCBK ATM HSR",
+          "reference": null,
+          "debit": 400000,
+          "credit": null,
+          "balance": 105724722
+        },
+        {
+          "date": "2026-11-19",
+          "narration": "UPI/669156404104/SWIGGY/swiggy@okhdfcbank",
+          "reference": null,
+          "debit": 212235,
+          "credit": null,
+          "balance": 105512487
+        },
+        {
+          "date": "2026-11-19",
+          "narration": "NEFT DR-SBIN0006792-SHREE BALAJI TRADERS-N560688310",
+          "reference": "N560688310",
+          "debit": 8947437,
+          "credit": null,
+          "balance": 96565050
+        },
+        {
+          "date": "2026-11-19",
+          "narration": "UPI/227654444634/DMART/dmart@ybl",
+          "reference": null,
+          "debit": 331000,
+          "credit": null,
+          "balance": 96234050
+        },
+        {
+          "date": "2026-11-19",
+          "narration": "IMPS-387837576283-CAFE MOCHA LLP-RECEIVED",
+          "reference": "387837576283",
+          "debit": null,
+          "credit": 1244800,
+          "balance": 97478850
+        }
+      ]
+    },
+    {
+      "page_number": 3,
+      "opening_balance": 97478850,
+      "closing_balance": 95932764,
+      "transactions": [
+        {
+          "date": "2026-11-19",
+          "narration": "UPI/493066683645/BIGBASKET/bigbasket@okaxis",
+          "reference": null,
+          "debit": 416000,
+          "credit": null,
+          "balance": 97062850
+        },
+        {
+          "date": "2026-11-19",
+          "narration": "UPI/831436676402/DMART/dmart@okaxis",
+          "reference": null,
+          "debit": 356391,
+          "credit": null,
+          "balance": 96706459
+        },
+        {
+          "date": "2026-11-21",
+          "narration": "ACH D-BAJAJ FINANCE LTD-EMI 11/36",
+          "reference": null,
+          "debit": 2865000,
+          "credit": null,
+          "balance": 93841459
+        },
+        {
+          "date": "2026-11-21",
+          "narration": "NEFT DR-SBIN0008171-FRESH FARM SUPPLIES-N687731322",
+          "reference": "N687731322",
+          "debit": 7728600,
+          "credit": null,
+          "balance": 86112859
+        },
+        {
+          "date": "2026-11-21",
+          "narration": "POS 4591XXXXXX9042 ZOMATO",
+          "reference": null,
+          "debit": 533233,
+          "credit": null,
+          "balance": 85579626
+        },
+        {
+          "date": "2026-11-21",
+          "narration": "ATM WDL-DCBK ATM INDIRANAGAR",
+          "reference": null,
+          "debit": 250000,
+          "credit": null,
+          "balance": 85329626
+        },
+        {
+          "date": "2026-11-22",
+          "narration": "UPI/936439008474/DMART/dmart@oksbi",
+          "reference": null,
+          "debit": 206500,
+          "credit": null,
+          "balance": 85123126
+        },
+        {
+          "date": "2026-11-27",
+          "narration": "NEFT DR-SBIN0003653-FRESH FARM SUPPLIES-N640037614",
+          "reference": "N640037614",
+          "debit": 6961100,
+          "credit": null,
+          "balance": 78162026
+        },
+        {
+          "date": "2026-11-27",
+          "narration": "ATM WDL-DCBK ATM KORAMANGALA",
+          "reference": null,
+          "debit": 750000,
+          "credit": null,
+          "balance": 77412026
+        },
+        {
+          "date": "2026-11-27",
+          "narration": "NEFT CR-ICIC0000734-HOTEL ANNAPURNA-N481373433",
+          "reference": "N481373433",
+          "debit": null,
+          "credit": 8531414,
+          "balance": 85943440
+        },
+        {
+          "date": "2026-11-28",
+          "narration": "IMPS-760926030926-TAJ CATERERS-RECEIVED",
+          "reference": "760926030926",
+          "debit": null,
+          "credit": 494124,
+          "balance": 86437564
+        },
+        {
+          "date": "2026-11-30",
+          "narration": "NEFT CR-ICIC0000465-GREEN LEAF RESTAURANT-N112532870",
+          "reference": "N112532870",
+          "debit": null,
+          "credit": 9495200,
+          "balance": 95932764
+        }
+      ]
+    }
+  ]
+}

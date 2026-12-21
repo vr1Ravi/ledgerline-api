@@ -30,6 +30,12 @@ def stored_path(upload_dir: Path, client_id: UUID, sha256: str, *, decrypted: bo
     return upload_dir / str(client_id) / f"{sha256}{suffix}"
 
 
+def readable_path(upload_dir: Path, client_id: UUID, sha256: str) -> Path:
+    """The decrypted copy if the document was unlocked, otherwise the original."""
+    decrypted = stored_path(upload_dir, client_id, sha256, decrypted=True)
+    return decrypted if decrypted.exists() else stored_path(upload_dir, client_id, sha256)
+
+
 def save_pdf(src: BinaryIO, client_dir: Path, max_bytes: int) -> SavedFile:
     """Stream src to client_dir/{sha256}.pdf. Blocking: call it with asyncio.to_thread."""
 

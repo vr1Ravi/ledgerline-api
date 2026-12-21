@@ -1,0 +1,38 @@
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException
+
+from app.api.deps import RunnerDep, SessionDep
+from app.api.schemas import JobOut, JobPageOut
+from app.pdf.detect import DocType
+from app.store import repo
+
+router = APIRouter(tags=["jobs"])
+
+
+@router.post("/documents/{document_id}/jobs", status_code=202)
+async def start_job(document_id: UUID, session: SessionDep, runner: RunnerDep) -> JobOut:
+    doc = await repo.get_document(session, document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    if doc.status != "ready":
+        raise HTTPException(status_code=409, detail="Document is locked: unlock it first")
+    if doc.doc_type != DocType.BANK_STATEMENT:
+        raise HTTPException(status_code=422, detail="Only bank statements are supported for now")
+    if await repo.find_active_job(session, document_id) is not None:
+        raise HTTPException(status_code=409, detail="A job for this document is already running")
+
+    job = await repo.create_job(session, document_id)
+    runner.start(job.id)  # returns immediately; the work happens in the background
+    return JobOut.model_validate(job)
+
+
+@router.get("/jobs/{job_id}")
+async def get_job(job_id: UUID, session: SessionDep) -> JobOut:
+    job = await repo.get_job(session, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    pages = await repo.list_job_pages(session, job_id)
+    out = JobOut.model_validate(job)
+    out.pages = [JobPageOut.model_validate(p) for p in pages]
+    return out

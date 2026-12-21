@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from fake_llm import FakeLLM
 
 
 @pytest.fixture
@@ -18,9 +19,14 @@ def settings(tmp_path) -> Settings:
 
 
 @pytest.fixture
-def api(settings) -> Iterator[TestClient]:
-    # "with" runs the lifespan, which creates the tables.
-    with TestClient(create_app(settings)) as c:
+def fake_llm() -> FakeLLM:
+    return FakeLLM()
+
+
+@pytest.fixture
+def api(settings, fake_llm) -> Iterator[TestClient]:
+    # "with" runs the lifespan. Passing llm= means tests never build a real Gemini client.
+    with TestClient(create_app(settings, llm=fake_llm)) as c:
         yield c
 
 

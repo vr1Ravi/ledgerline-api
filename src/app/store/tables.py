@@ -1,7 +1,8 @@
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -37,3 +38,34 @@ class DocumentRow(Base):
     page_count: Mapped[int | None]  # None until the PDF is unlocked
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     doc_type: Mapped[str] = mapped_column(String(20))  # bank_statement | gst_invoice | unknown
+
+
+class JobRow(Base):
+    __tablename__ = "jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(String(20))  # queued | running | done | failed
+    error: Mapped[str | None] = mapped_column(String(500))
+    pages_total: Mapped[int | None]
+    pages_done: Mapped[int] = mapped_column(default=0)
+    pages_failed: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+
+class JobPageRow(Base):
+    __tablename__ = "job_pages"
+    __table_args__ = (UniqueConstraint("job_id", "page_number", name="uq_job_pages_job_page"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    page_number: Mapped[int]
+    status: Mapped[str] = mapped_column(String(20))  # done | failed
+    error: Mapped[str | None] = mapped_column(String(500))
+    extraction: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # LLMPage as a dict
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
