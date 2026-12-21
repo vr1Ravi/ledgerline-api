@@ -3,7 +3,9 @@
 import asyncio
 from collections.abc import Callable
 
-from app.llm.base import LLMResult
+from pydantic import BaseModel
+
+from app.llm.base import LLMError, LLMResult, parse_output
 
 Responder = Callable[[str], str | Exception]
 
@@ -12,34 +14,60 @@ def _empty_page(_prompt: str) -> str:
     return '{"opening_balance": null, "closing_balance": null, "rows": []}'
 
 
-class FakeLLM:
-    """A scripted LLM for tests and offline development. Costs nothing, never flaky.
+def overloaded() -> LLMError:
+    return LLMError("gemini unavailable (503)", kind="overloaded", retryable=True)
 
-    respond(prompt) returns the reply text, or an Exception to raise.
-    It also records what happened, so tests can check concurrency.
+
+def rate_limited(retry_after: float | None = None) -> LLMError:
+    return LLMError(
+        "gemini rate limited (429)", kind="rate_limited", retryable=True, retry_after=retry_after
+    )
+
+
+def bad_request() -> LLMError:
+    return LLMError("gemini rejected the request (400)", kind="bad_request", retryable=False)
+
+
+class FakeLLM:
+    """Behaves like a provider client. Costs nothing, never flaky.
+
+    respond(prompt) returns the reply JSON text, or an Exception to raise.
+    script: a list of replies used in order, one per call (overrides respond).
     """
 
-    def __init__(self, respond: Responder = _empty_page, delay: float = 0.0) -> None:
+    def __init__(
+        self,
+        respond: Responder = _empty_page,
+        *,
+        script: list[str | Exception] | None = None,
+        delay: float = 0.0,
+        name: str = "fake",
+    ) -> None:
         self.respond = respond
+        self.script = list(script) if script is not None else None
         self.delay = delay
+        self.name = name
         self.calls: list[str] = []
         self.in_flight = 0
         self.max_in_flight = 0
 
-    async def generate(self, *, system: str, prompt: str) -> LLMResult:
+    async def extract[T: BaseModel](
+        self, *, system: str, prompt: str, schema: type[T]
+    ) -> LLMResult[T]:
         self.calls.append(prompt)
         self.in_flight += 1
         self.max_in_flight = max(self.max_in_flight, self.in_flight)
         try:
             await asyncio.sleep(self.delay)
-            reply = self.respond(prompt)
+            reply = self.script.pop(0) if self.script is not None else self.respond(prompt)
             if isinstance(reply, Exception):
                 raise reply
             return LLMResult(
-                text=reply,
-                model="fake",
+                data=parse_output(schema, reply),
+                model=self.name,
                 input_tokens=len(prompt) // 4,
                 output_tokens=len(reply) // 4,
+                latency_ms=int(self.delay * 1000),
             )
         finally:
             self.in_flight -= 1

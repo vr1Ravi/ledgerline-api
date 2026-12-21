@@ -1,9 +1,9 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.store.tables import ClientRow, DocumentRow, JobPageRow, JobRow
+from app.store.tables import ClientRow, DocumentRow, JobPageRow, JobRow, utcnow
 
 
 async def create_client(session: AsyncSession, *, name: str, gstin: str | None) -> ClientRow:
@@ -89,3 +89,15 @@ async def find_active_job(session: AsyncSession, document_id: uuid.UUID) -> JobR
 async def list_job_pages(session: AsyncSession, job_id: uuid.UUID) -> list[JobPageRow]:
     stmt = select(JobPageRow).where(JobPageRow.job_id == job_id).order_by(JobPageRow.page_number)
     return list(await session.scalars(stmt))
+
+
+async def fail_interrupted_jobs(session: AsyncSession) -> int:
+    """At startup: jobs still queued/running belong to a process that died. Close them,
+    or find_active_job blocks their documents forever."""
+    result = await session.execute(
+        update(JobRow)
+        .where(JobRow.status.in_(ACTIVE_JOB_STATUSES))
+        .values(status="failed", error="interrupted by server restart", finished_at=utcnow())
+    )
+    await session.commit()
+    return result.rowcount

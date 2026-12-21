@@ -6,7 +6,6 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -108,27 +107,19 @@ class JobRunner:
 
         async with semaphore:
             try:
-                result = await self._llm.generate(
+                result = await self._llm.extract(
                     system=STATEMENT_SYSTEM,
                     prompt=statement_page_prompt(number, page_count, text),
+                    schema=LLMPage,
                 )
             except LLMError as e:
                 await self._save_page(job_id, number, error=str(e))
                 return False
 
-        try:
-            page = LLMPage.model_validate_json(result.text)
-        except ValidationError as e:
-            # Don't store str(e): it quotes the model's output, which contains document text.
-            await self._save_page(
-                job_id, number, error=f"model returned invalid JSON ({e.error_count()} errors)"
-            )
-            return False
-
         await self._save_page(
             job_id,
             number,
-            extraction=page.model_dump(),
+            extraction=result.data.model_dump(),
             input_tokens=result.input_tokens,
             output_tokens=result.output_tokens,
         )

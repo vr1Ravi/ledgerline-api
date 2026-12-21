@@ -1,6 +1,5 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,10 +23,15 @@ class Settings(BaseSettings):
 
     upload_dir: Path = BASE_DIR / "uploads"
     max_upload_mb: int = 25
-    llm_provider: Literal["fake", "gemini"] = "gemini"
+
+    # LLM: a primary model, an optional fallback, and how hard to try.
     gemini_api_key: SecretStr | None = None
-    llm_model: str = "gemini-flash-latest"
-    page_concurrency: int = 4  # max LLM calls in flight per job
+    llm_model: str = "gemini-3.8-flash"
+    llm_fallback_model: str | None = "gemini-3.5-flash-lite"
+    llm_timeout_s: float = 60.0  # per call
+    llm_max_attempts: int = 4  # per model
+    llm_max_concurrent: int = 4  # calls in flight per model, across all jobs
+    page_concurrency: int = 4  # pages in flight per job
 
     database_url: str = f"sqlite+aiosqlite:///{BASE_DIR / 'ledger.db'}"
 
