@@ -72,3 +72,15 @@ def save_decrypted(src: Path, password: str, dest: Path) -> PdfInfo:
         tmp_path.unlink(missing_ok=True)
         raise
     return info
+
+
+def extract_pages(path: Path) -> list[str]:
+    """Text of every page, in order. Blocking: call with asyncio.to_thread."""
+    try:
+        reader = _open(path, None)
+        # layout mode keeps columns lined up, so "Withdrawal" vs "Deposit" survives.
+        return [page.extract_text(extraction_mode="layout") or "" for page in reader.pages]
+    except PdfPasswordRequired:
+        raise
+    except Exception as e:
+        raise PdfUnreadable(str(e)) from e

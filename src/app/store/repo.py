@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.store.tables import ClientRow, DocumentRow
+from app.store.tables import ClientRow, DocumentRow, JobPageRow, JobRow
 
 
 async def create_client(session: AsyncSession, *, name: str, gstin: str | None) -> ClientRow:
@@ -63,3 +63,29 @@ async def mark_ready(
     doc.doc_type = doc_type
     await session.commit()
     return doc
+
+
+ACTIVE_JOB_STATUSES = ("queued", "running")
+
+
+async def create_job(session: AsyncSession, document_id: uuid.UUID) -> JobRow:
+    job = JobRow(document_id=document_id, status="queued")
+    session.add(job)
+    await session.commit()
+    return job
+
+
+async def get_job(session: AsyncSession, job_id: uuid.UUID) -> JobRow | None:
+    return await session.get(JobRow, job_id)
+
+
+async def find_active_job(session: AsyncSession, document_id: uuid.UUID) -> JobRow | None:
+    stmt = select(JobRow).where(
+        JobRow.document_id == document_id, JobRow.status.in_(ACTIVE_JOB_STATUSES)
+    )
+    return await session.scalar(stmt)
+
+
+async def list_job_pages(session: AsyncSession, job_id: uuid.UUID) -> list[JobPageRow]:
+    stmt = select(JobPageRow).where(JobPageRow.job_id == job_id).order_by(JobPageRow.page_number)
+    return list(await session.scalars(stmt))

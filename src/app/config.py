@@ -1,6 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # ledgerline-api/ (the folder holding pyproject.toml), so paths work from any working directory.
@@ -22,6 +24,10 @@ class Settings(BaseSettings):
 
     upload_dir: Path = BASE_DIR / "uploads"
     max_upload_mb: int = 25
+    llm_provider: Literal["fake", "gemini"] = "gemini"
+    gemini_api_key: SecretStr | None = None
+    llm_model: str = "gemini-flash-latest"
+    page_concurrency: int = 4  # max LLM calls in flight per job
 
     database_url: str = f"sqlite+aiosqlite:///{BASE_DIR / 'ledger.db'}"
 
