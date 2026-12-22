@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
-from app.llm.schemas import LLMPage
+from app.store.tables import JobPageRow
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -43,13 +43,42 @@ class UnlockRequest(BaseModel):
     password: SecretStr = Field(min_length=1, max_length=128)
 
 
-class JobPageOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class TransactionOut(BaseModel):
+    date: date
+    narration: str
+    reference: str | None
+    debit: int | None  # paise
+    credit: int | None
+    balance: int
+    needs_review: bool
+    review_reason: str | None
 
+
+class IssueOut(BaseModel):
+    kind: str
+    message: str
+    row: int | None
+
+
+class JobPageOut(BaseModel):
     page_number: int
-    status: str
+    status: str  # done | needs_review | failed
     error: str | None
-    extraction: LLMPage | None
+    attempts: int
+    opening_balance: int | None = None
+    closing_balance: int | None = None
+    transactions: list[TransactionOut] = []
+    issues: list[IssueOut] = []
+
+    @classmethod
+    def from_row(cls, row: JobPageRow) -> "JobPageOut":
+        return cls(
+            page_number=row.page_number,
+            status=row.status,
+            error=row.error,
+            attempts=row.attempts,
+            **(row.result or {}),
+        )
 
 
 class JobOut(BaseModel):
@@ -62,6 +91,7 @@ class JobOut(BaseModel):
     pages_total: int | None
     pages_done: int
     pages_failed: int
+    pages_needing_review: int = 0
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None

@@ -19,3 +19,17 @@ Rules:
 
 def statement_page_prompt(page_number: int, page_count: int, text: str) -> str:
     return f"Page {page_number} of {page_count}.\n<page>\n{text}\n</page>"
+
+
+def statement_repair_prompt(
+    page_number: int, page_count: int, text: str, problems: list[str]
+) -> str:
+    listed = "\n".join(f"- {p}" for p in problems)
+    return (
+        statement_page_prompt(page_number, page_count, text)
+        + "\n\nYour previous answer for this page failed these checks:\n"
+        + listed
+        + "\n\nRead the page again carefully and return the complete JSON for the whole page."
+        " Copy every value exactly as printed: do not calculate or invent numbers to make"
+        " the checks pass. If a value really is printed that way, keep it."
+    )
