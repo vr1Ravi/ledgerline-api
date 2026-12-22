@@ -137,3 +137,69 @@ async def test_concurrency_limit_per_model():
     replace_call(c, slow)
     await asyncio.gather(*(c.extract(system="s", prompt="p", schema=Out) for _ in range(6)))
     assert peak == 2
+
+
+# --- attempt records
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.attempts = []
+
+    async def __call__(self, attempt) -> None:
+        self.attempts.append(attempt)
+
+
+def response(text: str, prompt_tokens: int = 0, output_tokens: int = 0):
+    class Usage:
+        prompt_token_count = prompt_tokens
+        candidates_token_count = output_tokens
+
+    class Response:
+        usage_metadata = Usage()
+
+    Response.text = text
+    return Response()
+
+
+async def test_success_is_reported_with_tokens():
+    c = client()
+
+    async def ok(**_kwargs):
+        return response('{"value": 1}', 100, 20)
+
+    replace_call(c, ok)
+    rec = Recorder()
+    await c.extract(system="s", prompt="p", schema=Out, on_attempt=rec)
+    [a] = rec.attempts
+    assert (a.provider, a.model, a.status, a.error_kind) == ("gemini", "m", "ok", None)
+    assert (a.input_tokens, a.output_tokens) == (100, 20)
+
+
+async def test_failure_is_reported_too():
+    c = client()
+
+    async def busy(**_kwargs):
+        raise api_error(503)
+
+    replace_call(c, busy)
+    rec = Recorder()
+    with pytest.raises(LLMError):
+        await c.extract(system="s", prompt="p", schema=Out, on_attempt=rec)
+    [a] = rec.attempts
+    assert (a.status, a.error_kind, a.input_tokens) == ("error", "overloaded", 0)
+
+
+async def test_invalid_output_still_reports_the_tokens_it_cost():
+    c = client()
+
+    async def nonsense(**_kwargs):
+        return response('{"value": "x"}', 100, 20)
+
+    replace_call(c, nonsense)
+    rec = Recorder()
+    with pytest.raises(LLMError):
+        await c.extract(system="s", prompt="p", schema=Out, on_attempt=rec)
+    [a] = rec.attempts
+    assert (a.status, a.error_kind) == ("error", "invalid_output")
+    assert (a.input_tokens, a.output_tokens) == (100, 20)  # Google bills these

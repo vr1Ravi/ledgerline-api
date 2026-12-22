@@ -143,3 +143,39 @@ def test_name_shows_the_chain():
 def test_empty_chain_rejected():
     with pytest.raises(ValueError):
         ResilientLLM([])
+
+
+# --- attempt records (for cost logging)
+
+
+async def test_every_attempt_is_reported_with_its_number():
+    primary = FakeLLM(script=[overloaded(), overloaded()], name="primary")
+    fallback = FakeLLM(script=[OK], name="fallback")
+    llm, _ = make(primary, fallback, attempts=2)
+    seen = []
+
+    async def record(attempt):
+        seen.append((attempt.model, attempt.attempt, attempt.status, attempt.error_kind))
+
+    await llm.extract(system="s", prompt="p", schema=Out, on_attempt=record)
+    assert seen == [
+        ("primary", 1, "error", "overloaded"),
+        ("primary", 2, "error", "overloaded"),
+        ("fallback", 1, "ok", None),
+    ]
+
+
+async def test_an_exception_from_the_hook_stops_retrying():
+    class Stop(Exception):
+        pass
+
+    primary = FakeLLM(script=[overloaded(), OK])
+    llm, sleeps = make(primary)
+
+    async def record(_attempt):
+        raise Stop
+
+    with pytest.raises(Stop):
+        await llm.extract(system="s", prompt="p", schema=Out, on_attempt=record)
+    assert len(primary.calls) == 1  # never retried
+    assert sleeps.delays == []
