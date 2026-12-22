@@ -64,8 +64,10 @@ class JobPageRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     page_number: Mapped[int]
-    status: Mapped[str] = mapped_column(String(20))  # done | failed
+    status: Mapped[str] = mapped_column(String(20))  # done | needs_review | failed
     error: Mapped[str | None] = mapped_column(String(500))
-    extraction: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # LLMPage as a dict
+    attempts: Mapped[int] = mapped_column(default=0)  # LLM extractions: 1, or 2 if repaired
+    extraction: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # last raw LLMPage
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # checked rows, in paise
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)

@@ -6,17 +6,27 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.llm.base import LLMClient, LLMError
 from app.llm.schemas import LLMPage
 from app.pdf.reader import PdfPasswordRequired, PdfUnreadable, extract_pages
-from app.pipeline.prompts import STATEMENT_SYSTEM, statement_page_prompt
+from app.pipeline.checks import Issue, check_continuity, check_page
+from app.pipeline.convert import ConversionError, ConvertedPage, convert_page
+from app.pipeline.prompts import (
+    STATEMENT_SYSTEM,
+    statement_page_prompt,
+    statement_repair_prompt,
+)
+from app.pipeline.results import add_issues, build_result
 from app.store.files import readable_path
 from app.store.tables import DocumentRow, JobPageRow, JobRow, utcnow
 
 logger = logging.getLogger(__name__)
+
+
+MAX_EXTRACTIONS = 2  # the first read, plus one repair with the specific problems
 
 
 class JobRunner:
@@ -88,7 +98,13 @@ class JobRunner:
                 for number, text in enumerate(pages, start=1)
             ]
 
-        failed = sum(1 for t in tasks if not t.result())
+        pages_out = [t.result() for t in tasks]  # ConvertedPage, or None if the page failed
+
+        # Pages ran in parallel, so "does page n start where page n-1 ended?" waits till now.
+        for number, issues in check_continuity(pages_out).items():
+            await self._add_page_issues(job_id, number, issues)
+
+        failed = sum(1 for p in pages_out if p is None)
         error = f"{failed} of {len(pages)} pages failed" if failed else None
         await self._finish(job_id, "done", error)
         logger.info("job %s done pages=%d failed=%d", job_id, len(pages), failed)
@@ -100,60 +116,127 @@ class JobRunner:
         page_count: int,
         text: str,
         semaphore: asyncio.Semaphore,
-    ) -> bool:
+    ) -> ConvertedPage | None:
+        """Extract, convert and check one page, with one repair round. None = failed."""
         if not text.strip():
-            await self._save_page(job_id, number, error="no text on this page (scanned?)")
-            return False
+            await self._save_page(job_id, number, "failed", error="no text on this page (scanned?)")
+            return None
 
-        async with semaphore:
+        problems: list[str] = []
+        best: tuple[ConvertedPage, list[Issue]] | None = None
+        raw: dict[str, Any] | None = None
+        tokens_in = tokens_out = 0
+        attempt = 0
+
+        while attempt < MAX_EXTRACTIONS:
+            attempt += 1
+            if attempt == 1:
+                prompt = statement_page_prompt(number, page_count, text)
+            else:
+                prompt = statement_repair_prompt(number, page_count, text, problems)
+
+            async with semaphore:
+                try:
+                    result = await self._llm.extract(
+                        system=STATEMENT_SYSTEM, prompt=prompt, schema=LLMPage
+                    )
+                except LLMError as e:
+                    await self._save_page(
+                        job_id,
+                        number,
+                        "failed",
+                        error=str(e),
+                        attempts=attempt,
+                        tokens=(tokens_in, tokens_out),
+                    )
+                    return None
+            tokens_in += result.input_tokens
+            tokens_out += result.output_tokens
+            raw = result.data.model_dump()
+
             try:
-                result = await self._llm.extract(
-                    system=STATEMENT_SYSTEM,
-                    prompt=statement_page_prompt(number, page_count, text),
-                    schema=LLMPage,
-                )
-            except LLMError as e:
-                await self._save_page(job_id, number, error=str(e))
-                return False
+                converted = convert_page(result.data)
+            except ConversionError as e:
+                problems = e.problems  # ask again, listing the values that couldn't be read
+                continue
 
+            issues = check_page(converted)
+            # Keep the better of the two reads: the one with fewer issues.
+            if best is None or len(issues) < len(best[1]):
+                best = (converted, issues)
+            if not issues:
+                break
+            problems = [i.message for i in issues]
+
+        if best is None:  # never converted, even after the repair round
+            await self._save_page(
+                job_id,
+                number,
+                "failed",
+                error=f"could not read {len(problems)} values after {attempt} tries",
+                raw=raw,
+                attempts=attempt,
+                tokens=(tokens_in, tokens_out),
+            )
+            return None
+
+        converted, issues = best
         await self._save_page(
             job_id,
             number,
-            extraction=result.data.model_dump(),
-            input_tokens=result.input_tokens,
-            output_tokens=result.output_tokens,
+            "needs_review" if issues else "done",
+            raw=raw,
+            result=build_result(converted, issues),
+            attempts=attempt,
+            tokens=(tokens_in, tokens_out),
         )
-        return True
+        return converted
 
     async def _save_page(
         self,
         job_id: uuid.UUID,
         number: int,
+        status: str,
         *,
-        extraction: dict[str, Any] | None = None,
         error: str | None = None,
-        input_tokens: int = 0,
-        output_tokens: int = 0,
+        raw: dict[str, Any] | None = None,
+        result: dict[str, Any] | None = None,
+        attempts: int = 0,
+        tokens: tuple[int, int] = (0, 0),
     ) -> None:
-        ok = error is None
         async with self._sessionmaker() as session:
             session.add(
                 JobPageRow(
                     job_id=job_id,
                     page_number=number,
-                    status="done" if ok else "failed",
+                    status=status,
                     error=error,
-                    extraction=extraction,
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
+                    attempts=attempts,
+                    extraction=raw,
+                    result=result,
+                    input_tokens=tokens[0],
+                    output_tokens=tokens[1],
                 )
             )
             # Increment in SQL, not in Python: pages finish concurrently, and
             # read-modify-write from several sessions would lose updates.
-            counter = JobRow.pages_done if ok else JobRow.pages_failed
+            counter = JobRow.pages_failed if status == "failed" else JobRow.pages_done
             await session.execute(
                 update(JobRow).where(JobRow.id == job_id).values({counter: counter + 1})
             )
+            await session.commit()
+
+    async def _add_page_issues(self, job_id: uuid.UUID, number: int, issues: list[Issue]) -> None:
+        async with self._sessionmaker() as session:
+            page = await session.scalar(
+                select(JobPageRow).where(
+                    JobPageRow.job_id == job_id, JobPageRow.page_number == number
+                )
+            )
+            if page is None or page.result is None:
+                return
+            page.result = add_issues(page.result, issues)
+            page.status = "needs_review"
             await session.commit()
 
     async def _update_job(self, job_id: uuid.UUID, **values: Any) -> None:

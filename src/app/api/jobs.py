@@ -34,5 +34,6 @@ async def get_job(job_id: UUID, session: SessionDep) -> JobOut:
         raise HTTPException(status_code=404, detail="Job not found")
     pages = await repo.list_job_pages(session, job_id)
     out = JobOut.model_validate(job)
-    out.pages = [JobPageOut.model_validate(p) for p in pages]
+    out.pages = [JobPageOut.from_row(p) for p in pages]
+    out.pages_needing_review = sum(1 for p in pages if p.status == "needs_review")
     return out
