@@ -13,6 +13,10 @@ def make_llm(settings: Settings) -> LLMClient:
     if settings.llm_fallback_model:
         models.append(settings.llm_fallback_model)
 
+    missing = [m for m in models if m not in settings.llm_prices]
+    if missing:
+        raise RuntimeError(f"LEDGER_LLM_PRICES has no price for: {', '.join(missing)}")
+
     chain: list[LLMClient] = [
         GeminiClient(
             api_key=key,

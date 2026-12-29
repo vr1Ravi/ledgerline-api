@@ -1,11 +1,12 @@
 """A scripted stand-in for the LLM, used only in tests. Not part of the app."""
 
 import asyncio
+import time
 from collections.abc import Callable
 
 from pydantic import BaseModel
 
-from app.llm.base import LLMError, LLMResult, parse_output
+from app.llm.base import AttemptHook, LLMError, LLMResult, parse_output, report_attempt
 
 Responder = Callable[[str], str | Exception]
 
@@ -52,22 +53,56 @@ class FakeLLM:
         self.max_in_flight = 0
 
     async def extract[T: BaseModel](
-        self, *, system: str, prompt: str, schema: type[T]
+        self,
+        *,
+        system: str,
+        prompt: str,
+        schema: type[T],
+        on_attempt: AttemptHook | None = None,
     ) -> LLMResult[T]:
         self.calls.append(prompt)
         self.in_flight += 1
         self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        started = time.perf_counter()
+        tokens_in = len(prompt) // 4
         try:
             await asyncio.sleep(self.delay)
             reply = self.script.pop(0) if self.script is not None else self.respond(prompt)
-            if isinstance(reply, Exception):
+            if isinstance(reply, LLMError):
+                await report_attempt(
+                    on_attempt, provider="fake", model=self.name, started=started, error=reply
+                )
                 raise reply
-            return LLMResult(
-                data=parse_output(schema, reply),
+            if isinstance(reply, Exception):
+                raise reply  # a bug, not a provider error: nothing to record
+            tokens_out = len(reply) // 4
+            try:
+                data = parse_output(schema, reply)
+            except LLMError as e:
+                await report_attempt(
+                    on_attempt,
+                    provider="fake",
+                    model=self.name,
+                    started=started,
+                    input_tokens=tokens_in,
+                    output_tokens=tokens_out,
+                    error=e,
+                )
+                raise
+            latency_ms = await report_attempt(
+                on_attempt,
+                provider="fake",
                 model=self.name,
-                input_tokens=len(prompt) // 4,
-                output_tokens=len(reply) // 4,
-                latency_ms=int(self.delay * 1000),
+                started=started,
+                input_tokens=tokens_in,
+                output_tokens=tokens_out,
+            )
+            return LLMResult(
+                data=data,
+                model=self.name,
+                input_tokens=tokens_in,
+                output_tokens=tokens_out,
+                latency_ms=latency_ms,
             )
         finally:
             self.in_flight -= 1

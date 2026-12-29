@@ -3,13 +3,16 @@
 import asyncio
 import logging
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.llm.base import LLMClient, LLMError
+from app.domain.money import format_inr
+from app.llm.base import Attempt, LLMClient, LLMError
+from app.llm.pricing import Budget, BudgetExceeded, Price, cost_paise
 from app.llm.schemas import LLMPage
 from app.pdf.reader import PdfPasswordRequired, PdfUnreadable, extract_pages
 from app.pipeline.checks import Issue, check_continuity, check_page
@@ -20,13 +23,24 @@ from app.pipeline.prompts import (
     statement_repair_prompt,
 )
 from app.pipeline.results import add_issues, build_result
+from app.store import repo
 from app.store.files import readable_path
-from app.store.tables import DocumentRow, JobPageRow, JobRow, utcnow
+from app.store.tables import DocumentRow, JobPageRow, JobRow, LLMCallRow, utcnow
 
 logger = logging.getLogger(__name__)
 
 
 MAX_EXTRACTIONS = 2  # the first read, plus one repair with the specific problems
+
+
+@dataclass(frozen=True)
+class JobContext:
+    """What every page task of one job needs to know to record and limit its spending."""
+
+    job_id: uuid.UUID
+    document_id: uuid.UUID
+    client_id: uuid.UUID
+    budget: Budget
 
 
 class JobRunner:
@@ -37,12 +51,16 @@ class JobRunner:
         llm: LLMClient,
         upload_dir: Path,
         page_concurrency: int,
+        prices: dict[str, Price] | None = None,
+        max_cost_paise_per_document: int = 2000,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._llm = llm
         self._upload_dir = upload_dir
         self._page_concurrency = page_concurrency
         self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
+        self._prices = prices or {}
+        self._max_cost = max_cost_paise_per_document
 
     def start(self, job_id: uuid.UUID) -> None:
         task = asyncio.create_task(self._run(job_id), name=f"job-{job_id}")
@@ -78,9 +96,21 @@ class JobRunner:
                 await self._finish(job_id, "failed", "document was deleted")
                 return
             path = readable_path(self._upload_dir, doc.client_id, doc.sha256)
+            ctx = JobContext(
+                job_id=job_id,
+                document_id=doc.id,
+                client_id=doc.client_id,
+                budget=Budget(self._max_cost, await repo.document_cost(session, doc.id)),
+            )
             job.status = "running"
             job.started_at = utcnow()
             await session.commit()
+
+        try:
+            ctx.budget.check()
+        except BudgetExceeded as e:
+            await self._finish(job_id, "failed", _limit_message(e))
+            return
 
         try:
             pages = await asyncio.to_thread(extract_pages, path)
@@ -91,12 +121,20 @@ class JobRunner:
         await self._update_job(job_id, pages_total=len(pages))
 
         semaphore = asyncio.Semaphore(self._page_concurrency)
+        limit_hit: BudgetExceeded | None = None
 
-        async with asyncio.TaskGroup() as tg:
-            tasks = [
-                tg.create_task(self._page(job_id, number, len(pages), text, semaphore))
-                for number, text in enumerate(pages, start=1)
-            ]
+        try:
+            async with asyncio.TaskGroup() as tg:
+                tasks = [
+                    tg.create_task(self._page(ctx, number, len(pages), text, semaphore))
+                    for number, text in enumerate(pages, start=1)
+                ]
+        except* BudgetExceeded as group:
+            limit_hit = group.exceptions[0]
+
+        if limit_hit is not None:
+            await self._finish(job_id, "failed", _limit_message(limit_hit))
+            return
 
         pages_out = [t.result() for t in tasks]  # ConvertedPage, or None if the page failed
 
@@ -111,13 +149,14 @@ class JobRunner:
 
     async def _page(
         self,
-        job_id: uuid.UUID,
+        ctx: JobContext,
         number: int,
         page_count: int,
         text: str,
         semaphore: asyncio.Semaphore,
     ) -> ConvertedPage | None:
         """Extract, convert and check one page, with one repair round. None = failed."""
+        job_id = ctx.job_id
         if not text.strip():
             await self._save_page(job_id, number, "failed", error="no text on this page (scanned?)")
             return None
@@ -136,9 +175,13 @@ class JobRunner:
                 prompt = statement_repair_prompt(number, page_count, text, problems)
 
             async with semaphore:
+                ctx.budget.check()
                 try:
                     result = await self._llm.extract(
-                        system=STATEMENT_SYSTEM, prompt=prompt, schema=LLMPage
+                        system=STATEMENT_SYSTEM,
+                        prompt=prompt,
+                        schema=LLMPage,
+                        on_attempt=self._recorder(ctx, number),
                     )
                 except LLMError as e:
                     await self._save_page(
@@ -191,6 +234,37 @@ class JobRunner:
             tokens=(tokens_in, tokens_out),
         )
         return converted
+
+    def _recorder(self, ctx: JobContext, number: int):
+        """The hook the LLM layer calls after every provider call, retries included."""
+
+        async def record(attempt: Attempt) -> None:
+            price = self._prices.get(attempt.model)
+            cost = cost_paise(price, attempt.input_tokens, attempt.output_tokens)
+            async with self._sessionmaker() as session:
+                session.add(
+                    LLMCallRow(
+                        client_id=ctx.client_id,
+                        document_id=ctx.document_id,
+                        job_id=ctx.job_id,
+                        page_number=number,
+                        provider=attempt.provider,
+                        model=attempt.model,
+                        attempt=attempt.attempt,
+                        status=attempt.status,
+                        error_kind=attempt.error_kind,
+                        input_tokens=attempt.input_tokens,
+                        output_tokens=attempt.output_tokens,
+                        cost_paise=cost,
+                        latency_ms=attempt.latency_ms,
+                    )
+                )
+                await session.commit()
+            ctx.budget.add(cost)
+            if attempt.status == "error":
+                ctx.budget.check()
+
+        return record
 
     async def _save_page(
         self,
@@ -246,3 +320,7 @@ class JobRunner:
 
     async def _finish(self, job_id: uuid.UUID, status: str, error: str | None) -> None:
         await self._update_job(job_id, status=status, error=error, finished_at=utcnow())
+
+
+def _limit_message(e: BudgetExceeded) -> str:
+    return f"cost limit reached: spent Rs {format_inr(e.spent)} of Rs {format_inr(e.limit)}"

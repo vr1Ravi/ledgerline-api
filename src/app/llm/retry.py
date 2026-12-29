@@ -4,11 +4,11 @@ import asyncio
 import logging
 import random
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from pydantic import BaseModel
 
-from app.llm.base import LLMClient, LLMError, LLMResult
+from app.llm.base import Attempt, AttemptHook, LLMClient, LLMError, LLMResult
 
 logger = logging.getLogger(__name__)
 
@@ -50,14 +50,19 @@ class ResilientLLM:
         self.name = " -> ".join(c.name for c in chain)
 
     async def extract[T: BaseModel](
-        self, *, system: str, prompt: str, schema: type[T]
+        self, *, system: str, prompt: str, schema: type[T], on_attempt: AttemptHook | None = None
     ) -> LLMResult[T]:
         last_error: LLMError | None = None
 
         for client in self._chain:
             for attempt in range(1, self._policy.max_attempts + 1):
                 try:
-                    result = await client.extract(system=system, prompt=prompt, schema=schema)
+                    result = await client.extract(
+                        system=system,
+                        prompt=prompt,
+                        schema=schema,
+                        on_attempt=_numbered(on_attempt, attempt),
+                    )
                 except LLMError as e:
                     last_error = e
                     logger.warning(
@@ -94,3 +99,14 @@ class ResilientLLM:
                 return None  # too long: the next model is a better bet
             return e.retry_after
         return backoff_delay(attempt, self._policy)
+
+
+def _numbered(on_attempt: AttemptHook | None, number: int) -> AttemptHook | None:
+    """Wrap the hook so each record says which attempt it was."""
+    if on_attempt is None:
+        return None
+
+    async def hook(record: Attempt) -> None:
+        await on_attempt(replace(record, attempt=number))
+
+    return hook

@@ -7,7 +7,7 @@ from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel
 
-from app.llm.base import LLMError, LLMResult, parse_output
+from app.llm.base import AttemptHook, LLMError, LLMResult, parse_output, report_attempt
 
 _SERVER_ERRORS = {500, 502, 503, 504}
 
@@ -55,7 +55,12 @@ class GeminiClient:
         self.name = f"gemini:{model}"
 
     async def extract[T: BaseModel](
-        self, *, system: str, prompt: str, schema: type[T]
+        self,
+        *,
+        system: str,
+        prompt: str,
+        schema: type[T],
+        on_attempt: AttemptHook | None = None,
     ) -> LLMResult[T]:
         config = types.GenerateContentConfig(
             system_instruction=system,
@@ -63,29 +68,53 @@ class GeminiClient:
             response_mime_type="application/json",
             response_json_schema=schema.model_json_schema(),  # strict structured output
         )
-        start = time.perf_counter()
+        started = time.perf_counter()
+        tokens_in = tokens_out = 0
         try:
-            async with self._limit, asyncio.timeout(self._timeout_s):
-                response = await self._client.aio.models.generate_content(
-                    model=self._model, contents=prompt, config=config
-                )
-        except TimeoutError as e:
-            raise LLMError(
-                f"gemini timed out after {self._timeout_s:g}s", kind="timeout", retryable=True
-            ) from e
-        except errors.APIError as e:
-            raise classify(e) from e
-        except httpx.TransportError as e:  # connection reset, DNS, TLS...
-            raise LLMError(
-                f"gemini network error ({type(e).__name__})", kind="network", retryable=True
-            ) from e
-        latency_ms = int((time.perf_counter() - start) * 1000)
+            try:
+                async with self._limit, asyncio.timeout(self._timeout_s):
+                    response = await self._client.aio.models.generate_content(
+                        model=self._model, contents=prompt, config=config
+                    )
+            except TimeoutError as e:
+                raise LLMError(
+                    f"gemini timed out after {self._timeout_s:g}s", kind="timeout", retryable=True
+                ) from e
+            except errors.APIError as e:
+                raise classify(e) from e
+            except httpx.TransportError as e:  # connection reset, DNS, TLS...
+                raise LLMError(
+                    f"gemini network error ({type(e).__name__})", kind="network", retryable=True
+                ) from e
 
-        usage = response.usage_metadata
-        return LLMResult(
-            data=parse_output(schema, response.text or ""),
+            usage = response.usage_metadata
+            tokens_in = (usage.prompt_token_count or 0) if usage else 0
+            tokens_out = (usage.candidates_token_count or 0) if usage else 0
+            data = parse_output(schema, response.text or "")
+        except LLMError as e:
+            await report_attempt(
+                on_attempt,
+                provider="gemini",
+                model=self._model,
+                started=started,
+                input_tokens=tokens_in,
+                output_tokens=tokens_out,
+                error=e,
+            )
+            raise
+
+        latency_ms = await report_attempt(
+            on_attempt,
+            provider="gemini",
             model=self._model,
-            input_tokens=(usage.prompt_token_count or 0) if usage else 0,
-            output_tokens=(usage.candidates_token_count or 0) if usage else 0,
+            started=started,
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
+        )
+        return LLMResult(
+            data=data,
+            model=self._model,
+            input_tokens=tokens_in,
+            output_tokens=tokens_out,
             latency_ms=latency_ms,
         )

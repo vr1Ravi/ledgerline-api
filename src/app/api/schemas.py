@@ -92,7 +92,30 @@ class JobOut(BaseModel):
     pages_done: int
     pages_failed: int
     pages_needing_review: int = 0
+    cost_paise: int = 0
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
     pages: list[JobPageOut] = []
+
+
+class ModelUsageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    model: str
+    calls: int
+    failed_calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_paise: int
+
+
+class UsageOut(BaseModel):
+    client_id: UUID
+    month: str  # YYYY-MM, in UTC
+    calls: int
+    failed_calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_paise: int
+    by_model: list[ModelUsageOut]

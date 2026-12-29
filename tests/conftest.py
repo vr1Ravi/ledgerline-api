@@ -15,6 +15,8 @@ def settings(tmp_path) -> Settings:
         upload_dir=tmp_path / "uploads",
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}",
         max_upload_mb=1,
+        llm_prices={"fake": (100_000, 400_000)},  # Rs 1,000 / Rs 4,000 per million tokens
+        max_cost_paise_per_document=1_000_000,  # high: only the cost tests hit the limit
     )
 
 
