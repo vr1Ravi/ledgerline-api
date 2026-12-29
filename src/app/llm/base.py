@@ -1,5 +1,7 @@
 """What the pipeline needs from any LLM provider. Nothing provider-specific here."""
 
+import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -32,12 +34,62 @@ class LLMResult[T: BaseModel]:
     latency_ms: int
 
 
+@dataclass(frozen=True)
+class Attempt:
+    """One call to one provider: what the llm_calls table records, retries included."""
+
+    provider: str
+    model: str
+    status: str
+    error_kind: str | None
+    input_tokens: int
+    output_tokens: int
+    latency_ms: int
+    attempt: int = 1  # set by ResilientLLM: 1, 2, 3... per model
+
+
+AttemptHook = Callable[[Attempt], Awaitable[None]]
+
+
 class LLMClient(Protocol):
     name: str  # "gemini:gemini-3.8-flash", for logs
 
     async def extract[T: BaseModel](
-        self, *, system: str, prompt: str, schema: type[T]
+        self,
+        *,
+        system: str,
+        prompt: str,
+        schema: type[T],
+        on_attempt: AttemptHook | None = None,
     ) -> LLMResult[T]: ...
+
+
+async def report_attempt(
+    on_attempt: AttemptHook | None,
+    *,
+    provider: str,
+    model: str,
+    started: float,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    error: LLMError | None = None,
+) -> int:
+    """Tell the caller about one provider call. Returns latency in ms."""
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    if on_attempt is not None:
+        await on_attempt(
+            Attempt(
+                provider=provider,
+                model=model,
+                status="error" if error else "ok",
+                error_kind=error.kind if error else None,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                latency_ms=latency_ms,
+            )
+        )
+
+    return latency_ms
 
 
 def parse_output[T: BaseModel](schema: type[T], text: str) -> T:

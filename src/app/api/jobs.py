@@ -36,4 +36,5 @@ async def get_job(job_id: UUID, session: SessionDep) -> JobOut:
     out = JobOut.model_validate(job)
     out.pages = [JobPageOut.from_row(p) for p in pages]
     out.pages_needing_review = sum(1 for p in pages if p.status == "needs_review")
+    out.cost_paise = await repo.job_cost(session, job_id)
     return out

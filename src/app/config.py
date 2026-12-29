@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     llm_max_attempts: int = 4  # per model
     llm_max_concurrent: int = 4  # calls in flight per model, across all jobs
     page_concurrency: int = 4  # pages in flight per job
+    llm_prices: dict[str, tuple[int, int]] = {}
+    max_cost_paise_per_document: int = 2000
 
     database_url: str = f"sqlite+aiosqlite:///{BASE_DIR / 'ledger.db'}"
 

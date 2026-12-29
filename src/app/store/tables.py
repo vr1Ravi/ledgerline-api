@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -71,3 +71,28 @@ class JobPageRow(Base):
     result: Mapped[dict[str, Any] | None] = mapped_column(JSON)  # checked rows, in paise
     input_tokens: Mapped[int] = mapped_column(default=0)
     output_tokens: Mapped[int] = mapped_column(default=0)
+
+
+class LLMCallRow(Base):
+    """One row per provider call: retries, fallbacks and repairs included."""
+
+    __tablename__ = "llm_calls"
+    __table_args__ = (Index("ix_llm_calls_client_created", "client_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    client_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"))
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
+    page_number: Mapped[int]
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(60))
+    attempt: Mapped[int]
+    status: Mapped[str] = mapped_column(String(10))
+    error_kind: Mapped[str | None] = mapped_column(String(30))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_paise: Mapped[int]
+    latency_ms: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)

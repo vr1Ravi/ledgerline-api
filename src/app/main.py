@@ -8,6 +8,7 @@ from app.api import clients, documents, jobs
 from app.config import Settings, get_settings
 from app.llm.base import LLMClient
 from app.llm.factory import make_llm
+from app.llm.pricing import Price
 from app.pipeline.jobs import JobRunner
 from app.store import repo
 from app.store.db import create_tables, make_engine, make_sessionmaker
@@ -30,6 +31,8 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
             llm=llm or make_llm(settings),
             upload_dir=settings.upload_dir,
             page_concurrency=settings.page_concurrency,
+            prices={model: Price(*p) for model, p in settings.llm_prices.items()},
+            max_cost_paise_per_document=settings.max_cost_paise_per_document,
         )
         yield
         await app.state.runner.shutdown()  # cancel running jobs before the DB goes away

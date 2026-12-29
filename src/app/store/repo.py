@@ -1,9 +1,11 @@
 import uuid
+from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.store.tables import ClientRow, DocumentRow, JobPageRow, JobRow, utcnow
+from app.store.tables import ClientRow, DocumentRow, JobPageRow, JobRow, LLMCallRow, utcnow
 
 
 async def create_client(session: AsyncSession, *, name: str, gstin: str | None) -> ClientRow:
@@ -101,3 +103,55 @@ async def fail_interrupted_jobs(session: AsyncSession) -> int:
     )
     await session.commit()
     return result.rowcount
+
+
+async def document_cost(session: AsyncSession, document_id: uuid.UUID) -> int:
+    stmt = select(func.coalesce(func.sum(LLMCallRow.cost_paise), 0)).where(
+        LLMCallRow.document_id == document_id
+    )
+    return int(await session.scalar(stmt) or 0)
+
+
+async def job_cost(session: AsyncSession, job_id: uuid.UUID) -> int:
+    stmt = select(func.coalesce(func.sum(LLMCallRow.cost_paise), 0)).where(
+        LLMCallRow.job_id == job_id
+    )
+    return int(await session.scalar(stmt) or 0)
+
+
+@dataclass(frozen=True)
+class ModelUsage:
+    model: str
+    calls: int
+    failed_calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_paise: int
+
+
+async def usage_by_model(
+    session: AsyncSession, client_id: uuid.UUID, start: datetime, end: datetime
+) -> list[ModelUsage]:
+    """Totals per model for one client between start and end.
+    The database adds it up: never load every row into Python to sum it."""
+
+    stmt = (
+        select(
+            LLMCallRow.model,
+            func.count(),
+            func.sum(case((LLMCallRow.status == "error", 1), else_=0)),
+            func.sum(LLMCallRow.input_tokens),
+            func.sum(LLMCallRow.output_tokens),
+            func.sum(LLMCallRow.cost_paise),
+        )
+        .where(
+            LLMCallRow.client_id == client_id,
+            LLMCallRow.created_at >= start,
+            LLMCallRow.created_at < end,
+        )
+        .group_by(LLMCallRow.model)
+        .order_by(LLMCallRow.model)
+    )
+
+    rows = await session.execute(stmt)
+    return [ModelUsage(model, *(int(v) for v in totals)) for model, *totals in rows]
