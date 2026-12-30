@@ -92,3 +92,33 @@ def state_name(code: str) -> str:
 def same_state(a: str, b: str) -> bool:
     """True -> CGST + SGST. False -> IGST."""
     return gstin_state_code(a) == gstin_state_code(b)
+
+
+def gstin_problem(text: str) -> str | None:
+    """Why a GSTIN is invalid, in words a person (or the LLM) can act on. None if valid."""
+    g = normalize_gstin(text)
+    m = _LAYOUT.fullmatch(g)
+    if m is None:
+        return "not in GSTIN format (state code, PAN, entity number, Z, check character)"
+    if m.group(1) not in STATES:
+        return f"{m.group(1)} is not a state code"
+    expected = gstin_check_char(g[:14])
+    if g[14] != expected:
+        return f"check character is {g[14]} but should be {expected}: misread, or not a real GSTIN"
+    return None
+
+_CODE_IN_TEXT = re.compile(r"(?<!\d)(\d{2})(?!\d)", re.ASCII)
+
+def state_code_from_text(text: str) -> str | None:
+        """Read a place of supply as printed: "29", "29-Karnataka", "Karnataka (29)", "KARNATAKA".
+    None if no state can be found in it."""
+        for code in _CODE_IN_TEXT.findall(text):
+            if code in STATES:
+                return code
+        
+        lowered = " ".join(text.lower().split())
+
+        for code, name in sorted(STATES.items(), key=lambda item: -len(item[1])):
+            if name.lower() in lowered:
+                return code
+        return None

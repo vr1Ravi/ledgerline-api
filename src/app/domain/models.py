@@ -96,6 +96,7 @@ class LineItem(DomainModel):
     rate: PositivePaise
     gst_rate: Annotated[Decimal, Field(ge=0)]
     taxable_value: NonNegativePaise
+    discount: NonNegativePaise = 0
 
 
 class Invoice(DomainModel):

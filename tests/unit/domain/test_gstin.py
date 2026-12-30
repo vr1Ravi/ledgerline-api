@@ -22,10 +22,12 @@ import pytest
 
 from app.domain.gstin import (
     gstin_check_char,
+    gstin_problem,
     gstin_state_code,
     is_valid_gstin,
     normalize_gstin,
     same_state,
+    state_code_from_text,
     state_name,
 )
 
@@ -160,3 +162,48 @@ def test_same_state_means_cgst_sgst():
 
 def test_different_state_means_igst():
     assert same_state("27AAPFU0939F1ZV", "29AAKCM4821R1ZO") is False
+
+
+# --- gstin_problem: why a GSTIN is invalid, for messages
+
+
+def test_gstin_problem_is_none_for_valid():
+    assert all(gstin_problem(g) is None for g in VALID)
+
+
+@pytest.mark.parametrize(
+    ("gstin", "reason"),
+    [
+        ("27AAPFU0939F1ZX", "check character is X but should be V"),
+        ("27AAPFU0939F1Z", "not in GSTIN format"),
+        ("27AAPFU0939F1AV", "not in GSTIN format"),  # 14th character must be Z
+        ("00AAPFU0939F1ZV", "00 is not a state code"),
+    ],
+)
+def test_gstin_problem_explains(gstin, reason):
+    assert reason in gstin_problem(gstin)
+
+
+# --- state_code_from_text: place of supply as printed
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [
+        ("29", "29"),
+        ("29-Karnataka", "29"),
+        ("Karnataka (29)", "29"),
+        ("KARNATAKA", "29"),
+        ("  tamil   nadu ", "33"),
+        ("Dadra and Nagar Haveli and Daman and Diu", "26"),  # longest name wins
+        ("Andhra Pradesh", "37"),
+        ("Place of supply: 07 Delhi", "07"),
+    ],
+)
+def test_state_code_from_text(text, code):
+    assert state_code_from_text(text) == code
+
+
+@pytest.mark.parametrize("text", ["", "Bengaluru", "560002", "Nepal", "00"])
+def test_state_code_from_text_unknown(text):
+    assert state_code_from_text(text) is None

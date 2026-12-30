@@ -17,3 +17,26 @@ class LLMPage(BaseModel):
     opening_balance: str | None = None
     closing_balance: str | None = None
     rows: list[LLMRow] = Field(default_factory=list)
+
+class LLMLineItem(BaseModel):
+    description: str
+    hsn: str | None = None
+    quantity: str
+    rate: str
+    discount: str | None = None
+    gst_rate: str | None = None
+    taxable_value: str
+
+class LLMInvoice(BaseModel):
+    invoice_number: str
+    invoice_date: str
+    supplier_gstin: str
+    buyer_gstin: str | None = None
+    place_of_supply: str | None = None
+    line_items: list[LLMLineItem] = Field(default_factory=list)
+    taxable_total: str | None = None
+    cgst: str | None = None
+    sgst: str | None = None
+    igst: str | None = None
+    round_off: str | None = None
+    total: str
