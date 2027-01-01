@@ -29,7 +29,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "tests"]
+pythonpath = ["src", "tests", "."]  # "." so tests can import eval
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 asyncio_mode = "auto"
@@ -39,7 +39,7 @@ asyncio_default_fixture_loop_scope = "function"
 module-name = "app"
 
 [tool.ruff]
-src = ["src", "tests"]
+src = ["src", "tests", "."]
 line-length = 100
 target-version = "py312"
 

@@ -19,16 +19,19 @@ def build_result(page: ConvertedPage, issues: list[Issue]) -> dict[str, Any]:
     return add_issues(result, issues)
 
 
-def add_issues(result: dict[str, Any], issues: list[Issue]) -> dict[str, Any]:
-    """Return a NEW dict (SQLAlchemy only notices a JSON change if the object is replaced)."""
-    transactions = [dict(t) for t in result["transactions"]]
+def add_issues(
+    result: dict[str, Any], issues: list[Issue], *, rows: str = "transactions"
+) -> dict[str, Any]:
+    """Return a NEW dict (SQLAlchemy only notices a JSON change if the object is replaced).
+
+    rows names the list that issue.row points into: "transactions", or "line_items".
+    """
+
+    flagged = [dict(r) for r in result[rows]]
     for issue in issues:
-        if issue.row is not None and 1 <= issue.row <= len(transactions):
-            row = transactions[issue.row - 1]
+        if issue.row is not None and 1 <= issue.row <= len(flagged):
+            row = flagged[issue.row - 1]
             row["needs_review"] = True
             row["review_reason"] = issue.message
-    return {
-        **result,
-        "transactions": transactions,
-        "issues": [*result["issues"], *(i.as_dict() for i in issues)],
-    }
+
+    return {**result, rows: flagged, "issues": [*result["issues"], *(i.as_dict() for i in issues)]}

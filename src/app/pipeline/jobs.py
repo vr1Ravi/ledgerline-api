@@ -3,22 +3,34 @@
 import asyncio
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.money import format_inr
 from app.llm.base import Attempt, LLMClient, LLMError
 from app.llm.pricing import Budget, BudgetExceeded, Price, cost_paise
-from app.llm.schemas import LLMPage
+from app.llm.schemas import LLMInvoice, LLMPage
+from app.pdf.detect import DocType
 from app.pdf.reader import PdfPasswordRequired, PdfUnreadable, extract_pages
 from app.pipeline.checks import Issue, check_continuity, check_page
 from app.pipeline.convert import ConversionError, ConvertedPage, convert_page
+from app.pipeline.invoice import (
+    ConvertedInvoice,
+    build_invoice_result,
+    check_invoice,
+    convert_invoice,
+)
 from app.pipeline.prompts import (
+    INVOICE_SYSTEM,
     STATEMENT_SYSTEM,
+    invoice_prompt,
+    invoice_repair_prompt,
     statement_page_prompt,
     statement_repair_prompt,
 )
@@ -31,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 
 MAX_EXTRACTIONS = 2  # the first read, plus one repair with the specific problems
+MAX_INVOICE_PAGES = 5  # an invoice is read in one call: longer ones need a different approach
 
 
 @dataclass(frozen=True)
@@ -41,6 +54,18 @@ class JobContext:
     document_id: uuid.UUID
     client_id: uuid.UUID
     budget: Budget
+
+
+@dataclass(frozen=True)
+class Extraction[C]:
+    """The outcome of reading one unit: a statement page, or a whole invoice."""
+
+    best: tuple[C, list[Issue]] | None  # the read with the fewest issues; None = never converted
+    raw: dict[str, Any] | None  # the last raw LLM answer, kept for debugging
+    attempts: int
+    tokens: tuple[int, int]
+    problems: list[str]  # what was wrong with the last read
+    error: str | None = None  # the LLM call itself failed, after retries and fallback
 
 
 class JobRunner:
@@ -96,6 +121,7 @@ class JobRunner:
                 await self._finish(job_id, "failed", "document was deleted")
                 return
             path = readable_path(self._upload_dir, doc.client_id, doc.sha256)
+            doc_type = doc.doc_type
             ctx = JobContext(
                 job_id=job_id,
                 document_id=doc.id,
@@ -116,6 +142,10 @@ class JobRunner:
             pages = await asyncio.to_thread(extract_pages, path)
         except (PdfUnreadable, PdfPasswordRequired):
             await self._finish(job_id, "failed", "PDF could not be read")
+            return
+
+        if doc_type == DocType.GST_INVOICE:
+            await self._invoice(ctx, pages)
             return
 
         await self._update_job(job_id, pages_total=len(pages))
@@ -155,55 +185,127 @@ class JobRunner:
         text: str,
         semaphore: asyncio.Semaphore,
     ) -> ConvertedPage | None:
-        """Extract, convert and check one page, with one repair round. None = failed."""
-        job_id = ctx.job_id
+        """Extract, convert and check one statement page. None = failed."""
         if not text.strip():
-            await self._save_page(job_id, number, "failed", error="no text on this page (scanned?)")
+            await self._save_page(
+                ctx.job_id, number, "failed", error="no text on this page (scanned?)"
+            )
             return None
 
+        def prompt(problems: list[str]) -> str:
+            if problems:
+                return statement_repair_prompt(number, page_count, text, problems)
+            return statement_page_prompt(number, page_count, text)
+
+        extraction = await self._extract_checked(
+            ctx,
+            number,
+            semaphore,
+            system=STATEMENT_SYSTEM,
+            schema=LLMPage,
+            prompt=prompt,
+            convert=convert_page,
+            check=check_page,
+        )
+        return await self._save_outcome(ctx.job_id, number, extraction, build_result)
+
+    async def _invoice(self, ctx: JobContext, pages: list[str]) -> None:
+        """An invoice is short: read all its pages in one call, stored as page 1."""
+        if len(pages) > MAX_INVOICE_PAGES:
+            await self._finish(
+                ctx.job_id,
+                "failed",
+                f"invoice has {len(pages)} pages; at most {MAX_INVOICE_PAGES} are supported",
+            )
+            return
+        if not any(p.strip() for p in pages):
+            await self._finish(ctx.job_id, "failed", "no text in this PDF (scanned?)")
+            return
+
+        text = "\n\n".join(pages)
+        await self._update_job(ctx.job_id, pages_total=1)
+
+        def prompt(problems: list[str]) -> str:
+            if problems:
+                return invoice_repair_prompt(len(pages), text, problems)
+            return invoice_prompt(len(pages), text)
+
+        try:
+            extraction = await self._extract_checked(
+                ctx,
+                1,
+                asyncio.Semaphore(1),
+                system=INVOICE_SYSTEM,
+                schema=LLMInvoice,
+                prompt=prompt,
+                convert=convert_invoice,
+                check=check_invoice,
+            )
+        except BudgetExceeded as e:
+            await self._finish(ctx.job_id, "failed", _limit_message(e))
+            return
+
+        invoice: ConvertedInvoice | None = await self._save_outcome(
+            ctx.job_id, 1, extraction, build_invoice_result
+        )
+        if invoice is None:
+            await self._finish(ctx.job_id, "failed", "the invoice could not be read")
+        else:
+            await self._finish(ctx.job_id, "done", None)
+        logger.info("job %s invoice done ok=%s", ctx.job_id, invoice is not None)
+
+    async def _extract_checked[S: BaseModel, C](
+        self,
+        ctx: JobContext,
+        number: int,
+        semaphore: asyncio.Semaphore,
+        *,
+        system: str,
+        schema: type[S],
+        prompt: Callable[[list[str]], str],
+        convert: Callable[[S], C],
+        check: Callable[[C], list[Issue]],
+    ) -> Extraction[C]:
+        """Read, convert and check, with one repair round. Shared by statements and invoices.
+
+        prompt(problems) builds the prompt: problems is [] for the first read, and lists
+        what failed for the repair read.
+        """
         problems: list[str] = []
-        best: tuple[ConvertedPage, list[Issue]] | None = None
+        best: tuple[C, list[Issue]] | None = None
         raw: dict[str, Any] | None = None
         tokens_in = tokens_out = 0
         attempt = 0
 
         while attempt < MAX_EXTRACTIONS:
             attempt += 1
-            if attempt == 1:
-                prompt = statement_page_prompt(number, page_count, text)
-            else:
-                prompt = statement_repair_prompt(number, page_count, text, problems)
-
             async with semaphore:
+                # Check AFTER getting a slot: while this one waited, others may have spent.
                 ctx.budget.check()
                 try:
                     result = await self._llm.extract(
-                        system=STATEMENT_SYSTEM,
-                        prompt=prompt,
-                        schema=LLMPage,
+                        system=system,
+                        prompt=prompt(problems),
+                        schema=schema,
                         on_attempt=self._recorder(ctx, number),
                     )
                 except LLMError as e:
-                    await self._save_page(
-                        job_id,
-                        number,
-                        "failed",
-                        error=str(e),
-                        attempts=attempt,
-                        tokens=(tokens_in, tokens_out),
+                    if best is not None:
+                        break  # the repair call failed: keep the first read, flagged
+                    return Extraction(
+                        None, raw, attempt, (tokens_in, tokens_out), problems, error=str(e)
                     )
-                    return None
             tokens_in += result.input_tokens
             tokens_out += result.output_tokens
             raw = result.data.model_dump()
 
             try:
-                converted = convert_page(result.data)
+                converted = convert(result.data)
             except ConversionError as e:
                 problems = e.problems  # ask again, listing the values that couldn't be read
                 continue
 
-            issues = check_page(converted)
+            issues = check(converted)
             # Keep the better of the two reads: the one with fewer issues.
             if best is None or len(issues) < len(best[1]):
                 best = (converted, issues)
@@ -211,27 +313,41 @@ class JobRunner:
                 break
             problems = [i.message for i in issues]
 
-        if best is None:  # never converted, even after the repair round
+        return Extraction(best, raw, attempt, (tokens_in, tokens_out), problems)
+
+    async def _save_outcome[C](
+        self,
+        job_id: uuid.UUID,
+        number: int,
+        extraction: Extraction[C],
+        build: Callable[[C, list[Issue]], dict[str, Any]],
+    ) -> C | None:
+        """Store one unit's outcome. Returns the converted value, or None if it failed."""
+        ex = extraction
+        if ex.best is None:
+            error = (
+                ex.error or f"could not read {len(ex.problems)} values after {ex.attempts} tries"
+            )
             await self._save_page(
                 job_id,
                 number,
                 "failed",
-                error=f"could not read {len(problems)} values after {attempt} tries",
-                raw=raw,
-                attempts=attempt,
-                tokens=(tokens_in, tokens_out),
+                error=error,
+                raw=ex.raw,
+                attempts=ex.attempts,
+                tokens=ex.tokens,
             )
             return None
 
-        converted, issues = best
+        converted, issues = ex.best
         await self._save_page(
             job_id,
             number,
             "needs_review" if issues else "done",
-            raw=raw,
-            result=build_result(converted, issues),
-            attempts=attempt,
-            tokens=(tokens_in, tokens_out),
+            raw=ex.raw,
+            result=build(converted, issues),
+            attempts=ex.attempts,
+            tokens=ex.tokens,
         )
         return converted
 

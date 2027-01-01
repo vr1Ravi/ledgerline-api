@@ -9,7 +9,7 @@ from app.domain.money import format_inr
 from app.main import create_app
 from app.store.db import make_engine, make_sessionmaker
 from app.store.tables import JobRow
-from fake_llm import FakeLLM, overloaded
+from fake_llm import FakeLLM, bad_request, overloaded
 from job_helpers import (
     ANSWER,
     answer_for,
@@ -21,7 +21,7 @@ from job_helpers import (
     upload,
     wait_for_job,
 )
-from pdf_factory import INVOICE_TEXT, make_pdf
+from pdf_factory import make_pdf
 
 # --- happy path
 
@@ -150,9 +150,12 @@ def test_locked_document(api, client_id):
     assert start(api, doc["id"]).status_code == 409
 
 
-def test_invoice_not_supported_yet(api, client_id):
-    doc = upload(api, client_id, make_pdf([INVOICE_TEXT]))
-    assert start(api, doc["id"]).status_code == 422
+def test_unrecognised_document_type_is_422(api, client_id):
+    doc = upload(api, client_id, make_pdf(["Minutes of the board meeting held on 3 March"]))
+    assert doc["doc_type"] == "unknown"
+    r = start(api, doc["id"])
+    assert r.status_code == 422
+    assert "bank statements and GST invoices" in r.json()["detail"]
 
 
 def test_unknown_job(api):
@@ -314,3 +317,24 @@ def test_row_missed_at_top_of_page_is_caught_across_pages(api, client_id, fake_l
     assert page2["status"] == "needs_review"  # but page 1 -> page 2 doesn't join up
     assert page2["issues"][0]["kind"] == "page_break"
     assert page2["transactions"][0]["needs_review"] is True
+
+
+def test_failed_repair_call_keeps_the_first_read(api, client_id, fake_llm):
+    # The first read has a balance problem; the repair call itself then fails.
+    # The first read is kept and flagged, not thrown away.
+    def respond(prompt):
+        if page_number(prompt) != 2:
+            return answer_for(prompt)
+        if is_repair(prompt):
+            return bad_request()
+        rows = printed_rows(2)
+        rows[3] = {**rows[3], "balance": "1.00"}
+        return reply(rows)
+
+    fake_llm.respond = respond
+    doc = upload(api, client_id)
+    job = wait_for_job(api, start(api, doc["id"]).json()["id"])
+    page = job["pages"][1]
+    assert (page["status"], page["attempts"]) == ("needs_review", 2)
+    assert page["error"] is None
+    assert len(page["transactions"]) == len(ANSWER["pages"][1]["transactions"])
