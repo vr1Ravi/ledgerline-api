@@ -3,7 +3,7 @@
 The businesses, GSTINs and numbers are made up (the GSTINs have valid check characters,
 so they pass validation), and the footer says so.
 
-    uv run python tests/invoice_factory.py      # writes eval/samples/invoice_*.pdf
+    uv run python tests/invoice_factory.py      # writes eval/samples/invoice_*.pdf + answers
 """
 
 import io
@@ -86,6 +86,42 @@ def invoice_values(*, inter_state: bool = False) -> dict:
     }
 
 
+def invoice_expected(*, inter_state: bool = False) -> dict:
+    """The answer key in paise, the shape eval.score compares against. Built from LINES
+    directly, not from the app's own parsing, so it can catch a parsing bug."""
+    buyer = BUYER_OTHER_STATE if inter_state else BUYER_SAME_STATE
+    taxable = sum(line.taxable for line in LINES)
+    tax = sum(line.tax for line in LINES)
+    half = sum(line.tax // 2 for line in LINES)
+    total = _round(Decimal(taxable + tax) / 100) * 100
+    return {
+        "invoice": {
+            "invoice_number": "SBT/26-27/0417",
+            "invoice_date": "2026-11-18",
+            "supplier_gstin": SUPPLIER[1],
+            "buyer_gstin": buyer[1],
+            "place_of_supply": buyer[1][:2],
+            "taxable_total": taxable,
+            "cgst": 0 if inter_state else half,
+            "sgst": 0 if inter_state else tax - half,
+            "igst": tax if inter_state else 0,
+            "round_off": total - (taxable + tax),
+            "total": total,
+        },
+        "line_items": [
+            {
+                "hsn": line.hsn,
+                "quantity": line.quantity,
+                "rate": line.rate,
+                "discount": line.discount,
+                "gst_rate": str(line.gst_percent),
+                "taxable_value": line.taxable,
+            }
+            for line in LINES
+        ],
+    }
+
+
 def make_invoice(*, inter_state: bool = False) -> tuple[bytes, dict]:
     """A one-page invoice PDF and the values printed on it."""
     v = invoice_values(inter_state=inter_state)
@@ -135,7 +171,8 @@ if __name__ == "__main__":
     out = Path(__file__).resolve().parent.parent / "eval" / "samples"
     out.mkdir(parents=True, exist_ok=True)
     for name, inter in (("invoice_intra", False), ("invoice_inter", True)):
-        pdf, values = make_invoice(inter_state=inter)
+        pdf, _printed = make_invoice(inter_state=inter)
+        expected = invoice_expected(inter_state=inter)
         (out / f"{name}.pdf").write_bytes(pdf)
-        (out / f"{name}.expected.json").write_text(json.dumps(values, indent=2) + "\n")
+        (out / f"{name}.expected.json").write_text(json.dumps(expected, indent=2) + "\n")
         print(f"wrote {out / name}.pdf")
