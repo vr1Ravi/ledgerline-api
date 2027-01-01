@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
@@ -54,6 +55,32 @@ class TransactionOut(BaseModel):
     review_reason: str | None
 
 
+class LineItemOut(BaseModel):
+    description: str
+    hsn: str
+    quantity: Decimal
+    rate: int  # paise per unit
+    discount: int
+    gst_rate: Decimal  # percent: 18 means 18%
+    taxable_value: int
+    needs_review: bool
+    review_reason: str | None
+
+
+class InvoiceOut(BaseModel):
+    invoice_number: str
+    invoice_date: date
+    supplier_gstin: str
+    buyer_gstin: str | None
+    place_of_supply: str | None  # state code, e.g. "29"
+    taxable_total: int | None  # paise, if printed
+    cgst: int
+    sgst: int
+    igst: int
+    round_off: int
+    total: int
+
+
 class IssueOut(BaseModel):
     kind: str
     message: str
@@ -68,6 +95,8 @@ class JobPageOut(BaseModel):
     opening_balance: int | None = None
     closing_balance: int | None = None
     transactions: list[TransactionOut] = []
+    invoice: InvoiceOut | None = None  # GST invoices: the whole invoice is page 1
+    line_items: list[LineItemOut] = []
     issues: list[IssueOut] = []
 
     @classmethod

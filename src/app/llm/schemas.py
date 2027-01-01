@@ -18,6 +18,7 @@ class LLMPage(BaseModel):
     closing_balance: str | None = None
     rows: list[LLMRow] = Field(default_factory=list)
 
+
 class LLMLineItem(BaseModel):
     description: str
     hsn: str | None = None
@@ -26,6 +27,7 @@ class LLMLineItem(BaseModel):
     discount: str | None = None
     gst_rate: str | None = None
     taxable_value: str
+
 
 class LLMInvoice(BaseModel):
     invoice_number: str

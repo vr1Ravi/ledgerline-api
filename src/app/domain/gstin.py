@@ -107,18 +107,20 @@ def gstin_problem(text: str) -> str | None:
         return f"check character is {g[14]} but should be {expected}: misread, or not a real GSTIN"
     return None
 
+
 _CODE_IN_TEXT = re.compile(r"(?<!\d)(\d{2})(?!\d)", re.ASCII)
 
-def state_code_from_text(text: str) -> str | None:
-        """Read a place of supply as printed: "29", "29-Karnataka", "Karnataka (29)", "KARNATAKA".
-    None if no state can be found in it."""
-        for code in _CODE_IN_TEXT.findall(text):
-            if code in STATES:
-                return code
-        
-        lowered = " ".join(text.lower().split())
 
-        for code, name in sorted(STATES.items(), key=lambda item: -len(item[1])):
-            if name.lower() in lowered:
-                return code
-        return None
+def state_code_from_text(text: str) -> str | None:
+    """Read a place of supply as printed: "29", "29-Karnataka", "Karnataka (29)", "KARNATAKA".
+    None if no state can be found in it."""
+    for code in _CODE_IN_TEXT.findall(text):
+        if code in STATES:
+            return code
+
+    lowered = " ".join(text.lower().split())
+
+    for code, name in sorted(STATES.items(), key=lambda item: -len(item[1])):
+        if name.lower() in lowered:
+            return code
+    return None

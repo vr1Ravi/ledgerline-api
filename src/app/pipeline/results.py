@@ -19,7 +19,9 @@ def build_result(page: ConvertedPage, issues: list[Issue]) -> dict[str, Any]:
     return add_issues(result, issues)
 
 
-def add_issues(result: dict[str, Any], issues: list[Issue], *, rows: str = "transactions") -> dict[str, Any]:
+def add_issues(
+    result: dict[str, Any], issues: list[Issue], *, rows: str = "transactions"
+) -> dict[str, Any]:
     """Return a NEW dict (SQLAlchemy only notices a JSON change if the object is replaced).
 
     rows names the list that issue.row points into: "transactions", or "line_items".
@@ -32,8 +34,4 @@ def add_issues(result: dict[str, Any], issues: list[Issue], *, rows: str = "tran
             row["needs_review"] = True
             row["review_reason"] = issue.message
 
-    return {
-        **result,
-        rows: flagged,
-        "issues": [*result["issues"], *(i.as_dict() for i in issues)]
-    }
+    return {**result, rows: flagged, "issues": [*result["issues"], *(i.as_dict() for i in issues)]}

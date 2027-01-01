@@ -8,6 +8,7 @@ from app.pdf.detect import DocType
 from app.store import repo
 
 router = APIRouter(tags=["jobs"])
+SUPPORTED = {DocType.BANK_STATEMENT, DocType.GST_INVOICE}
 
 
 @router.post("/documents/{document_id}/jobs", status_code=202)
@@ -17,8 +18,11 @@ async def start_job(document_id: UUID, session: SessionDep, runner: RunnerDep) -
         raise HTTPException(status_code=404, detail="Document not found")
     if doc.status != "ready":
         raise HTTPException(status_code=409, detail="Document is locked: unlock it first")
-    if doc.doc_type != DocType.BANK_STATEMENT:
-        raise HTTPException(status_code=422, detail="Only bank statements are supported for now")
+    if doc.doc_type not in SUPPORTED:
+        raise HTTPException(
+            status_code=422,
+            detail="Unrecognised document: only bank statements and GST invoices are supported",
+        )
     if await repo.find_active_job(session, document_id) is not None:
         raise HTTPException(status_code=409, detail="A job for this document is already running")
 

@@ -56,8 +56,10 @@ def statement_repair_prompt(
 def invoice_prompt(page_count: int, text: str) -> str:
     return f"Invoice, {page_count} page(s).\n<invoice>\n{text}\n</invoice>"
 
+
 def invoice_repair_prompt(page_count: int, text: str, problems: list[str]) -> str:
     return invoice_prompt(page_count, text) + _repair_note("invoice", problems)
+
 
 def _repair_note(what: str, problems: list[str]) -> str:
     listed = "\n".join(f"- {p}" for p in problems)
@@ -65,7 +67,7 @@ def _repair_note(what: str, problems: list[str]) -> str:
     return (
         f"\n\nYour previous answer for this {what} failed these checks:\n"
         + listed
-        + "\n\nRead the page again carefully and return the complete JSON for the whole page."
-        " Copy every value exactly as printed: do not calculate or invent numbers to make"
-        " the checks pass. If a value really is printed that way, keep it."
+        + f"\n\nRead the {what} again carefully and return the complete JSON for the whole"
+        f" {what}. Copy every value exactly as printed: do not calculate or invent numbers"
+        " to make the checks pass. If a value really is printed that way, keep it."
     )
