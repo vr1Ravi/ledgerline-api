@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import RunnerDep, SessionDep
 from app.api.schemas import JobOut, JobPageOut
@@ -9,6 +10,7 @@ from app.store import repo
 
 router = APIRouter(tags=["jobs"])
 SUPPORTED = {DocType.BANK_STATEMENT, DocType.GST_INVOICE}
+ALREADY_RUNNING = "A job for this document is already running"
 
 
 @router.post("/documents/{document_id}/jobs", status_code=202)
@@ -24,9 +26,13 @@ async def start_job(document_id: UUID, session: SessionDep, runner: RunnerDep) -
             detail="Unrecognised document: only bank statements and GST invoices are supported",
         )
     if await repo.find_active_job(session, document_id) is not None:
-        raise HTTPException(status_code=409, detail="A job for this document is already running")
+        raise HTTPException(status_code=409, detail=ALREADY_RUNNING)
 
-    job = await repo.create_job(session, document_id)
+    try:
+        job = await repo.create_job(session, document_id)
+    except IntegrityError:  # another request created one after our check
+        await session.rollback()
+        raise HTTPException(status_code=409, detail=ALREADY_RUNNING) from None
     runner.start(job.id)  # returns immediately; the work happens in the background
     return JobOut.model_validate(job)
 

@@ -101,6 +101,7 @@ async def test_sends_the_json_schema_and_parses_the_reply():
     class Usage:
         prompt_token_count = 12
         candidates_token_count = 3
+        thoughts_token_count = None  # a model that didn't think
 
     class Response:
         text = '{"value": 42}'
@@ -150,10 +151,11 @@ class Recorder:
         self.attempts.append(attempt)
 
 
-def response(text: str, prompt_tokens: int = 0, output_tokens: int = 0):
+def response(text: str, prompt_tokens: int = 0, output_tokens: int = 0, thoughts: int = 0):
     class Usage:
         prompt_token_count = prompt_tokens
         candidates_token_count = output_tokens
+        thoughts_token_count = thoughts
 
     class Response:
         usage_metadata = Usage()
@@ -174,6 +176,22 @@ async def test_success_is_reported_with_tokens():
     [a] = rec.attempts
     assert (a.provider, a.model, a.status, a.error_kind) == ("gemini", "m", "ok", None)
     assert (a.input_tokens, a.output_tokens) == (100, 20)
+
+
+async def test_thinking_tokens_count_as_output():
+    # Gemini bills thinking at the output price, but candidates_token_count leaves it out:
+    # without this, cost and the budget would be under-counted.
+    c = client()
+
+    async def thinks(**_kwargs):
+        return response('{"value": 1}', 100, 20, thoughts=300)
+
+    replace_call(c, thinks)
+    rec = Recorder()
+    result = await c.extract(system="s", prompt="p", schema=Out, on_attempt=rec)
+    assert (result.input_tokens, result.output_tokens) == (100, 320)
+    [a] = rec.attempts
+    assert a.output_tokens == 320
 
 
 async def test_failure_is_reported_too():
