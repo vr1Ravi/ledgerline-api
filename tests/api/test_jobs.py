@@ -2,6 +2,7 @@ import asyncio
 import time
 import uuid
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,6 +13,7 @@ from app.store.tables import JobRow
 from fake_llm import FakeLLM, bad_request, overloaded
 from job_helpers import (
     ANSWER,
+    STATEMENT_PDF,
     answer_for,
     is_repair,
     page_number,
@@ -71,6 +73,32 @@ def slow_api(settings):
     s = settings.model_copy(update={"page_concurrency": 2})
     with TestClient(create_app(s, llm=llm)) as c:
         yield c, llm
+
+
+async def test_simultaneous_starts_create_one_job(settings):
+    # Both requests can pass the "already running?" check before either creates its job;
+    # the database's unique index must stop the second, or the document is paid for twice.
+    llm = FakeLLM(answer_for)
+    app = create_app(settings, llm=llm)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            client_id = (await c.post("/clients", json={"name": "X"})).json()["id"]
+            files = {"file": ("statement.pdf", STATEMENT_PDF)}
+            doc = (await c.post(f"/clients/{client_id}/documents", files=files)).json()
+            url = f"/documents/{doc['id']}/jobs"
+            first, second = await asyncio.gather(c.post(url), c.post(url))
+            assert sorted([first.status_code, second.status_code]) == [202, 409]
+
+            accepted = first if first.status_code == 202 else second
+            job_url = f"/jobs/{accepted.json()['id']}"
+            for _ in range(500):
+                if (await c.get(job_url)).json()["status"] == "done":
+                    break
+                await asyncio.sleep(0.01)
+            else:
+                pytest.fail("job did not finish")
+    assert len(llm.calls) == 3  # one job's pages, not two
 
 
 def test_semaphore_limits_calls_in_flight(slow_api):

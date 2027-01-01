@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -42,6 +42,16 @@ class DocumentRow(Base):
 
 class JobRow(Base):
     __tablename__ = "jobs"
+    # One queued/running job per document, enforced by the database: two "start" clicks
+    # at the same moment can both pass the API's check, and each job would be charged.
+    __table_args__ = (
+        Index(
+            "uq_jobs_one_active_per_document",
+            "document_id",
+            unique=True,
+            sqlite_where=text("status IN ('queued', 'running')"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(

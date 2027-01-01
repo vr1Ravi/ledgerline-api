@@ -45,6 +45,14 @@ def classify(e: errors.APIError) -> LLMError:
     return LLMError(f"gemini rejected the request ({code})", kind="bad_request", retryable=False)
 
 
+def _token_counts(usage: types.GenerateContentResponseUsageMetadata | None) -> tuple[int, int]:
+    """Input and output tokens as billed. Thinking tokens are billed as output."""
+    if usage is None:
+        return 0, 0
+    output = (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
+    return usage.prompt_token_count or 0, output
+
+
 class GeminiClient:
     def __init__(self, *, api_key: str, model: str, timeout_s: float, max_concurrent: int) -> None:
         self._client = genai.Client(api_key=api_key)
@@ -87,9 +95,7 @@ class GeminiClient:
                     f"gemini network error ({type(e).__name__})", kind="network", retryable=True
                 ) from e
 
-            usage = response.usage_metadata
-            tokens_in = (usage.prompt_token_count or 0) if usage else 0
-            tokens_out = (usage.candidates_token_count or 0) if usage else 0
+            tokens_in, tokens_out = _token_counts(response.usage_metadata)
             data = parse_output(schema, response.text or "")
         except LLMError as e:
             await report_attempt(
